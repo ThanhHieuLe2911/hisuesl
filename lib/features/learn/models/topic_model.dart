@@ -1,7 +1,11 @@
+import '../../../core/models/cefr_level.dart';
 import 'package:flutter/material.dart';
 import 'vocab_model.dart';
 
 class TopicModel {
+  final String? cefrLevel;
+  final int questionCount;
+  final int vocabularyCount;
   final int id;
   final String title;
   final String description;
@@ -11,6 +15,9 @@ class TopicModel {
   bool isLearned;
 
   TopicModel({
+    this.cefrLevel,
+    this.questionCount = 0,
+    this.vocabularyCount = 0,
     required this.id,
     required this.title,
     required this.description,
@@ -20,9 +27,16 @@ class TopicModel {
     this.isLearned = false,
   });
 
-  factory TopicModel.fromJson(Map<String, dynamic> json, List<VocabModel> vocabs) {
+  factory TopicModel.fromJson(
+      Map<String, dynamic> json, List<VocabModel> vocabs) {
     return TopicModel(
-      id: json['id'] as int? ?? 0,
+      cefrLevel: json['cefr_level'] == null
+          ? null
+          : CefrLevel.require(json['cefr_level']),
+      questionCount: int.tryParse('${json['question_count']}') ?? 0,
+      vocabularyCount:
+          int.tryParse('${json['vocabulary_count']}') ?? vocabs.length,
+      id: int.parse(json['id'].toString()),
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
       imagePath: json['image_path'] as String? ?? 'assets/icons/default.png',

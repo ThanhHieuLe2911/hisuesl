@@ -1,9 +1,14 @@
 RewriteEngine On
 
+# Configuration, backups and CLI tools are never web endpoints.
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^(config|services|models|controllers|scripts|tests|sql|storage|data)(/|$) - [F,L]
+RewriteRule ^admin/(includes|partials)(/|$) - [F,L]
+RewriteRule ^dev_router\.php$ - [F,L]
+
 # Nếu file tồn tại → phục vụ trực tiếp (CSS, JS, hình ảnh)
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 
 # Rewrite về index.php
-RewriteBase /hisuesl_backend/
 RewriteRule ^(.*)$ index.php [QSA,L]

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/constants/app_colors.dart';
 import '../models/topic_model.dart';
-import '../services/topic_service.dart';
+import '../widgets/level_topics_view.dart';
 import 'flashcard_screen.dart';
 import 'favorites_screen.dart';
 
@@ -14,15 +14,6 @@ class LearnScreen extends StatefulWidget {
 }
 
 class _LearnScreenState extends State<LearnScreen> {
-  final TopicService _topicService = TopicService();
-  late Future<List<TopicModel>> _topicsFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _topicsFuture = _topicService.getTopics();
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -49,44 +40,24 @@ class _LearnScreenState extends State<LearnScreen> {
                 color: Colors.white,
                 shape: BoxShape.circle,
                 boxShadow: [
-                  BoxShadow(color: Colors.grey.shade200, offset: const Offset(0, 2), blurRadius: 0)
-                ]
-            ),
+                  BoxShadow(
+                      color: Colors.grey.shade200,
+                      offset: const Offset(0, 2),
+                      blurRadius: 0)
+                ]),
             child: IconButton(
-              icon: const Icon(Icons.star_rounded, color: Colors.amber, size: 28),
+              icon:
+                  const Icon(Icons.star_rounded, color: Colors.amber, size: 28),
               onPressed: () {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const FavoritesScreen())
-                );
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const FavoritesScreen()));
               },
             ),
           )
         ],
       ),
-      body: FutureBuilder<List<TopicModel>>(
-        future: _topicsFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline, size: 48, color: Colors.grey.shade400),
-                  const SizedBox(height: 16),
-                  Text(
-                    "Không thể tải dữ liệu",
-                    style: GoogleFonts.dongle(fontSize: 22, color: Colors.grey.shade600),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          final topics = snapshot.data ?? [];
+      body: LevelTopicsView(
+        builder: (context, level, topics, progress) {
           return GridView.builder(
             padding: const EdgeInsets.all(16),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -109,6 +80,11 @@ class _LearnScreenState extends State<LearnScreen> {
   Widget _buildTopicCard(BuildContext context, TopicModel topic) {
     return GestureDetector(
       onTap: () {
+        if (topic.vocabularies.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Chủ đề này chưa có từ vựng.')));
+          return;
+        }
         Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => FlashcardScreen(topic: topic)),
@@ -143,8 +119,10 @@ class _LearnScreenState extends State<LearnScreen> {
                   width: 50,
                   height: 50,
                   fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) =>
-                      Icon(Icons.image_not_supported, color: topic.color, size: 30),
+                  errorBuilder: (context, error, stackTrace) => Icon(
+                      Icons.image_not_supported,
+                      color: topic.color,
+                      size: 30),
                 ),
               ),
             ),

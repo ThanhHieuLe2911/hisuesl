@@ -1,64 +1,32 @@
 <?php
+require_once __DIR__ . '/../includes/bootstrap.php';
 $pageTitle = 'Sửa Vocabulary';
 $currentPage = 'vocabularies';
-$breadcrumb = [
-    'Dashboard' => '/hisuesl_backend/admin/index.php',
-    'Vocabularies' => '/hisuesl_backend/admin/vocabularies/index.php',
-    'Sửa' => '#'
-];
-
-require_once __DIR__ . '/../../config/database.php';
-include __DIR__ . '/../partials/header.php';
-
-$id = $_GET['id'] ?? null;
-if (!$id) {
-    header('Location: index.php');
-    exit;
-}
-
-$stmt = $db->prepare("SELECT * FROM vocabularies WHERE id = ?");
-$stmt->execute([$id]);
-$vocab = $stmt->fetch(PDO::FETCH_ASSOC);
-
-if (!$vocab) {
-    header('Location: index.php');
-    exit;
-}
-
-$topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
-
+$breadcrumb = ['Dashboard' => adminUrl('index.php'), 'vocabularies' => 'index.php'];
 $errors = [];
 $success = false;
-$values = [
-    'word' => $vocab['word'],
-    'meaning' => $vocab['meaning'],
+try { $id = ContentRules::contentId($_GET['id'] ?? ''); } catch (InvalidArgumentException $e) { header('Location: index.php'); exit; }
+$vocab = $content->find('vocabularies', $id);
+if (!$vocab) { $_SESSION['flash_error'] = 'Bản ghi không tồn tại.'; header('Location: index.php'); exit; }
+$values = ['cefr_level' => $vocab['cefr_level'],
+    'word' => $vocab['word'] ?? '',
+    'meaning' => $vocab['meaning'] ?? '',
     'pronunciation' => $vocab['pronunciation'] ?? '',
-    'type' => $vocab['type'] ?? 'noun',
+    'type' => $vocab['type'] ?? '',
     'example_sentence' => $vocab['example_sentence'] ?? '',
-    'unit_id' => $vocab['unit_id']
+    'unit_id' => $vocab['unit_id'] ?? ''
 ];
-
+$values['type'] = ['adjective' => 'adj', 'adverb' => 'adv', 'noun/verb' => 'verb/noun'][$values['type']] ?? $values['type'];
+$topics = $db->query('SELECT id, title FROM topics ORDER BY id')->fetchAll();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $values['word']             = trim($_POST['word'] ?? '');
-    $values['meaning']          = trim($_POST['meaning'] ?? '');
-    $values['pronunciation']    = trim($_POST['pronunciation'] ?? '');
-    $values['type']             = trim($_POST['type'] ?? 'noun');
-    $values['example_sentence'] = trim($_POST['example_sentence'] ?? '');
-    $values['unit_id']          = trim($_POST['unit_id'] ?? '');
-
-    if (empty($values['word'])) $errors[] = 'Word là bắt buộc.';
-    if (empty($values['meaning'])) $errors[] = 'Meaning là bắt buộc.';
-    if (empty($values['unit_id'])) $errors[] = 'Vui lòng chọn Unit.';
-
-    if (empty($errors)) {
-        $stmt = $db->prepare("UPDATE vocabularies SET unit_id=?, word=?, meaning=?, pronunciation=?, type=?, example_sentence=? WHERE id=?");
-        $stmt->execute([
-            $values['unit_id'], $values['word'], $values['meaning'],
-            $values['pronunciation'], $values['type'], $values['example_sentence'], $id
-        ]);
-        $success = true;
-    }
+    $values = formValues($values);
+    try {
+        $content->save('vocabularies', $values, $id);
+        $_SESSION['flash_success'] = 'Lưu dữ liệu thành công!';
+        header('Location: index.php'); exit;
+    } catch (InvalidArgumentException | PDOException $e) { $errors[] = adminError($e); }
 }
+include __DIR__ . '/../partials/header.php';
 ?>
 
 <div class="page-header">
@@ -95,6 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <form method="POST" autocomplete="off">
+        <?= csrfField() ?>
+        <?php include __DIR__ . '/../partials/cefr_field.php'; ?>
         <div class="form-row">
             <div class="form-group">
                 <label>Word <span class="required">*</span></label>
@@ -118,8 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <label>Type</label>
                 <select name="type" class="form-control">
                     <?php
-                    $types = ['noun' => 'Danh từ (noun)', 'verb' => 'Động từ (verb)', 'adjective' => 'Tính từ (adjective)',
-                              'adverb' => 'Trạng từ (adverb)', 'phrase' => 'Cụm nghi (phrase)'];
+                    $types = ContentRules::VOCAB_TYPES;
                     foreach ($types as $val => $label):
                     ?>
                     <option value="<?= $val ?>" <?= $values['type'] === $val ? 'selected' : '' ?>><?= $label ?></option>

@@ -1,43 +1,20 @@
 <?php
-$pageTitle = 'Thêm Topic mới';
+require_once __DIR__ . '/../includes/bootstrap.php';
+$pageTitle = 'Thêm Topic';
 $currentPage = 'topics';
-$breadcrumb = [
-    'Dashboard' => '/hisuesl_backend/admin/index.php',
-    'Topics' => '/hisuesl_backend/admin/topics/index.php',
-    'Thêm mới' => '#'
-];
-
-require_once __DIR__ . '/../../config/database.php';
-include __DIR__ . '/../partials/header.php';
-
+$breadcrumb = ['Dashboard' => adminUrl('index.php'), 'topics' => 'index.php'];
 $errors = [];
 $success = false;
 $values = ['title' => '', 'description' => '', 'image_path' => '', 'color' => '#6c5ce7'];
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $values['title']       = trim($_POST['title'] ?? '');
-    $values['description'] = trim($_POST['description'] ?? '');
-    $values['image_path']  = trim($_POST['image_path'] ?? '');
-    $values['color']       = trim($_POST['color'] ?? '#6c5ce7');
-
-    if (empty($values['title'])) {
-        $errors[] = 'Title là bắt buộc.';
-    }
-    if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $values['color'])) {
-        $errors['color'] = 'Màu sắc phải dạng HEX (VD: #FF5500).';
-    }
-
-    if (empty($errors)) {
-        $stmt = $db->prepare("INSERT INTO topics (title, description, image_path, color) VALUES (?, ?, ?, ?)");
-        $stmt->execute([
-            $values['title'],
-            $values['description'],
-            $values['image_path'],
-            $values['color']
-        ]);
-        $success = true;
-    }
+    $values = formValues($values);
+    try {
+        $content->save('topics', $values);
+        $_SESSION['flash_success'] = 'Lưu dữ liệu thành công!';
+        header('Location: index.php'); exit;
+    } catch (InvalidArgumentException | PDOException $e) { $errors[] = adminError($e); }
 }
+include __DIR__ . '/../partials/header.php';
 ?>
 
 <div class="page-header">
@@ -68,6 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <div class="card">
     <form method="POST" autocomplete="off">
+        <?= csrfField() ?>
         <div class="form-row">
             <div class="form-group">
                 <label>Title <span class="required">*</span></label>

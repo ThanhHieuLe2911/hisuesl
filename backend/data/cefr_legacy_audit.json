@@ -1,0 +1,2216 @@
+{
+  "topics": {
+    "1": "Chào hỏi",
+    "2": "Thời tiết",
+    "3": "Thời gian",
+    "4": "Mua sắm",
+    "5": "Thể thao",
+    "6": "Công việc",
+    "7": "Hoạt động thường ngày",
+    "8": "Giáo dục"
+  },
+  "vocabularies": {
+    "v1_1": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Introduce",
+        "meaning": "Giới thiệu",
+        "type": "verb"
+      }
+    },
+    "v1_10": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 1,
+        "word": "Hometown",
+        "meaning": "Quê hương",
+        "type": "noun"
+      }
+    },
+    "v1_11": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 1,
+        "word": "Shake hands",
+        "meaning": "Bắt tay",
+        "type": "verb"
+      }
+    },
+    "v1_12": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Stranger",
+        "meaning": "Người lạ",
+        "type": "noun"
+      }
+    },
+    "v1_13": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Language",
+        "meaning": "Ngôn ngữ",
+        "type": "noun"
+      }
+    },
+    "v1_14": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Spell",
+        "meaning": "Đánh vần",
+        "type": "verb"
+      }
+    },
+    "v1_15": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 1,
+        "word": "See you later",
+        "meaning": "Hẹn gặp lại",
+        "type": "phrase"
+      }
+    },
+    "v1_2": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 1,
+        "word": "Surname",
+        "meaning": "Họ",
+        "type": "noun"
+      }
+    },
+    "v1_3": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 1,
+        "word": "Nationality",
+        "meaning": "Quốc tịch",
+        "type": "noun"
+      }
+    },
+    "v1_4": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Pleased",
+        "meaning": "Hài lòng/Vui mừng",
+        "type": "adj"
+      }
+    },
+    "v1_5": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Neighbor",
+        "meaning": "Hàng xóm",
+        "type": "noun"
+      }
+    },
+    "v1_6": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Address",
+        "meaning": "Địa chỉ",
+        "type": "noun"
+      }
+    },
+    "v1_7": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 1,
+        "word": "Nickname",
+        "meaning": "Biệt danh",
+        "type": "noun"
+      }
+    },
+    "v1_8": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Greet",
+        "meaning": "Chào đón",
+        "type": "verb"
+      }
+    },
+    "v1_9": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 1,
+        "word": "Conversation",
+        "meaning": "Cuộc trò chuyện",
+        "type": "noun"
+      }
+    },
+    "v2_1": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Forecast",
+        "meaning": "Dự báo",
+        "type": "noun"
+      }
+    },
+    "v2_10": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Autumn",
+        "meaning": "Mùa thu",
+        "type": "noun"
+      }
+    },
+    "v2_11": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Umbrella",
+        "meaning": "Cây dù",
+        "type": "noun"
+      }
+    },
+    "v2_12": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 2,
+        "word": "Raincoat",
+        "meaning": "Áo mưa",
+        "type": "noun"
+      }
+    },
+    "v2_13": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Climate",
+        "meaning": "Khí hậu",
+        "type": "noun"
+      }
+    },
+    "v2_14": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 2,
+        "word": "Freezing",
+        "meaning": "Đóng băng/Lạnh cóng",
+        "type": "adj"
+      }
+    },
+    "v2_15": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Sunny",
+        "meaning": "Nắng",
+        "type": "adj"
+      }
+    },
+    "v2_2": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 2,
+        "word": "Humid",
+        "meaning": "Ẩm ướt",
+        "type": "adj"
+      }
+    },
+    "v2_3": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Temperature",
+        "meaning": "Nhiệt độ",
+        "type": "noun"
+      }
+    },
+    "v2_4": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 2,
+        "word": "Stormy",
+        "meaning": "Có bão",
+        "type": "adj"
+      }
+    },
+    "v2_5": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Degrees",
+        "meaning": "Độ (C/F)",
+        "type": "noun"
+      }
+    },
+    "v2_6": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 2,
+        "word": "Foggy",
+        "meaning": "Có sương mù",
+        "type": "adj"
+      }
+    },
+    "v2_7": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 2,
+        "word": "Lightning",
+        "meaning": "Sấm chớp",
+        "type": "noun"
+      }
+    },
+    "v2_8": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Season",
+        "meaning": "Mùa",
+        "type": "noun"
+      }
+    },
+    "v2_9": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 2,
+        "word": "Spring",
+        "meaning": "Mùa xuân",
+        "type": "noun"
+      }
+    },
+    "v3_1": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Quarter",
+        "meaning": "15 phút/Một phần tư",
+        "type": "noun"
+      }
+    },
+    "v3_10": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Immediately",
+        "meaning": "Ngay lập tức",
+        "type": "adv"
+      }
+    },
+    "v3_11": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Duration",
+        "meaning": "Khoảng thời gian",
+        "type": "noun"
+      }
+    },
+    "v3_12": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 3,
+        "word": "Punctual",
+        "meaning": "Đúng giờ",
+        "type": "adj"
+      }
+    },
+    "v3_13": {
+      "cefr_level": null,
+      "oxford_level": "C1",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Dawn",
+        "meaning": "Bình minh",
+        "type": "noun"
+      }
+    },
+    "v3_14": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 3,
+        "word": "Dusk",
+        "meaning": "Hoàng hôn",
+        "type": "noun"
+      }
+    },
+    "v3_15": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Watch",
+        "meaning": "Đồng hồ đeo tay",
+        "type": "noun"
+      }
+    },
+    "v3_2": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Midnight",
+        "meaning": "Nửa đêm",
+        "type": "noun"
+      }
+    },
+    "v3_3": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Appointment",
+        "meaning": "Cuộc hẹn",
+        "type": "noun"
+      }
+    },
+    "v3_4": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Schedule",
+        "meaning": "Lịch trình",
+        "type": "noun"
+      }
+    },
+    "v3_5": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Recently",
+        "meaning": "Gần đây",
+        "type": "adv"
+      }
+    },
+    "v3_6": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Century",
+        "meaning": "Thế kỷ",
+        "type": "noun"
+      }
+    },
+    "v3_7": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Decade",
+        "meaning": "Thập kỷ",
+        "type": "noun"
+      }
+    },
+    "v3_8": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 3,
+        "word": "Calendar",
+        "meaning": "Lịch",
+        "type": "noun"
+      }
+    },
+    "v3_9": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 3,
+        "word": "Weekend",
+        "meaning": "Cuối tuần",
+        "type": "noun"
+      }
+    },
+    "v4_1": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 4,
+        "word": "Bargain",
+        "meaning": "Mặc cả/Món hời",
+        "type": "verb"
+      }
+    },
+    "v4_10": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 4,
+        "word": "Wallet",
+        "meaning": "Ví tiền",
+        "type": "noun"
+      }
+    },
+    "v4_11": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 4,
+        "word": "Credit card",
+        "meaning": "Thẻ tín dụng",
+        "type": "noun"
+      }
+    },
+    "v4_12": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Size",
+        "meaning": "Kích cỡ",
+        "type": "noun"
+      }
+    },
+    "v4_13": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Cheap",
+        "meaning": "Rẻ",
+        "type": "adj"
+      }
+    },
+    "v4_14": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Brand",
+        "meaning": "Thương hiệu",
+        "type": "noun"
+      }
+    },
+    "v4_15": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Purchase",
+        "meaning": "Mua hàng",
+        "type": "verb"
+      }
+    },
+    "v4_2": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Receipt",
+        "meaning": "Hóa đơn",
+        "type": "noun"
+      }
+    },
+    "v4_3": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Customer",
+        "meaning": "Khách hàng",
+        "type": "noun"
+      }
+    },
+    "v4_4": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Expensive",
+        "meaning": "Đắt tiền",
+        "type": "adj"
+      }
+    },
+    "v4_5": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 4,
+        "word": "Fitting room",
+        "meaning": "Phòng thử đồ",
+        "type": "noun"
+      }
+    },
+    "v4_6": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 4,
+        "word": "Cashier",
+        "meaning": "Thu ngân",
+        "type": "noun"
+      }
+    },
+    "v4_7": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Discount",
+        "meaning": "Giảm giá",
+        "type": "noun"
+      }
+    },
+    "v4_8": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Grocery",
+        "meaning": "Tạp hóa",
+        "type": "noun"
+      }
+    },
+    "v4_9": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 4,
+        "word": "Refund",
+        "meaning": "Hoàn tiền",
+        "type": "noun"
+      }
+    },
+    "v5_1": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Athlete",
+        "meaning": "Vận động viên",
+        "type": "noun"
+      }
+    },
+    "v5_10": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Defeat",
+        "meaning": "Đánh bại",
+        "type": "verb"
+      }
+    },
+    "v5_11": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Victory",
+        "meaning": "Chiến thắng",
+        "type": "noun"
+      }
+    },
+    "v5_12": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Opponent",
+        "meaning": "Đối thủ",
+        "type": "noun"
+      }
+    },
+    "v5_13": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Muscle",
+        "meaning": "Cơ bắp",
+        "type": "noun"
+      }
+    },
+    "v5_14": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 5,
+        "word": "Jogging",
+        "meaning": "Chạy bộ",
+        "type": "noun"
+      }
+    },
+    "v5_15": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Swimming",
+        "meaning": "Bơi lội",
+        "type": "noun"
+      }
+    },
+    "v5_2": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Tournament",
+        "meaning": "Giải đấu",
+        "type": "noun"
+      }
+    },
+    "v5_3": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Equipment",
+        "meaning": "Dụng cụ",
+        "type": "noun"
+      }
+    },
+    "v5_4": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Score",
+        "meaning": "Ghi bàn/Điểm số",
+        "type": "verb/noun"
+      }
+    },
+    "v5_5": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Coach",
+        "meaning": "Huấn luyện viên",
+        "type": "noun"
+      }
+    },
+    "v5_6": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 5,
+        "word": "Gymnasium",
+        "meaning": "Phòng tập Gym",
+        "type": "noun"
+      }
+    },
+    "v5_7": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Stadium",
+        "meaning": "Sân vận động",
+        "type": "noun"
+      }
+    },
+    "v5_8": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Referee",
+        "meaning": "Trọng tài",
+        "type": "noun"
+      }
+    },
+    "v5_9": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 5,
+        "word": "Championship",
+        "meaning": "Chức vô địch",
+        "type": "noun"
+      }
+    },
+    "v6_1": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Colleague",
+        "meaning": "Đồng nghiệp",
+        "type": "noun"
+      }
+    },
+    "v6_10": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Contract",
+        "meaning": "Hợp đồng",
+        "type": "noun"
+      }
+    },
+    "v6_11": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Recruit",
+        "meaning": "Tuyển dụng",
+        "type": "verb"
+      }
+    },
+    "v6_12": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Retire",
+        "meaning": "Nghỉ hưu",
+        "type": "verb"
+      }
+    },
+    "v6_13": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Meeting",
+        "meaning": "Cuộc họp",
+        "type": "noun"
+      }
+    },
+    "v6_14": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Career",
+        "meaning": "Sự nghiệp",
+        "type": "noun"
+      }
+    },
+    "v6_15": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Applicant",
+        "meaning": "Ứng viên",
+        "type": "noun"
+      }
+    },
+    "v6_2": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Salary",
+        "meaning": "Tiền lương",
+        "type": "noun"
+      }
+    },
+    "v6_3": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Interview",
+        "meaning": "Phỏng vấn",
+        "type": "noun"
+      }
+    },
+    "v6_4": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Experience",
+        "meaning": "Kinh nghiệm",
+        "type": "noun"
+      }
+    },
+    "v6_5": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Resign",
+        "meaning": "Từ chức",
+        "type": "verb"
+      }
+    },
+    "v6_6": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Promotion",
+        "meaning": "Thăng chức",
+        "type": "noun"
+      }
+    },
+    "v6_7": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Employee",
+        "meaning": "Nhân viên",
+        "type": "noun"
+      }
+    },
+    "v6_8": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Employer",
+        "meaning": "Ông chủ/Người thuê",
+        "type": "noun"
+      }
+    },
+    "v6_9": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 6,
+        "word": "Deadline",
+        "meaning": "Hạn chót",
+        "type": "noun"
+      }
+    },
+    "v7_1": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 7,
+        "word": "Routine",
+        "meaning": "Thói quen",
+        "type": "noun"
+      }
+    },
+    "v7_10": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 7,
+        "word": "Wake up",
+        "meaning": "Thức dậy",
+        "type": "verb"
+      }
+    },
+    "v7_11": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 7,
+        "word": "Brush",
+        "meaning": "Chải (tóc/răng)",
+        "type": "verb"
+      }
+    },
+    "v7_12": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 7,
+        "word": "Nap",
+        "meaning": "Giấc ngủ trưa",
+        "type": "noun"
+      }
+    },
+    "v7_13": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 7,
+        "word": "Feed",
+        "meaning": "Cho ăn",
+        "type": "verb"
+      }
+    },
+    "v7_14": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 7,
+        "word": "Shower",
+        "meaning": "Tắm vòi sen",
+        "type": "verb/noun"
+      }
+    },
+    "v7_15": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 7,
+        "word": "Garbage",
+        "meaning": "Rác thải",
+        "type": "noun"
+      }
+    },
+    "v7_2": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 7,
+        "word": "Commute",
+        "meaning": "Đi làm/Đi lại",
+        "type": "verb"
+      }
+    },
+    "v7_3": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 7,
+        "word": "Leisure",
+        "meaning": "Thời gian rảnh",
+        "type": "noun"
+      }
+    },
+    "v7_4": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 7,
+        "word": "Prepare",
+        "meaning": "Chuẩn bị",
+        "type": "verb"
+      }
+    },
+    "v7_5": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 7,
+        "word": "Housework",
+        "meaning": "Việc nhà",
+        "type": "noun"
+      }
+    },
+    "v7_6": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 7,
+        "word": "Laundry",
+        "meaning": "Giặt ủi",
+        "type": "noun"
+      }
+    },
+    "v7_7": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 7,
+        "word": "Sweep",
+        "meaning": "Quét (nhà)",
+        "type": "verb"
+      }
+    },
+    "v7_8": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 7,
+        "word": "Organize",
+        "meaning": "Sắp xếp",
+        "type": "verb"
+      }
+    },
+    "v7_9": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 7,
+        "word": "Relax",
+        "meaning": "Thư giãn",
+        "type": "verb"
+      }
+    },
+    "v8_1": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Assignment",
+        "meaning": "Bài tập được giao",
+        "type": "noun"
+      }
+    },
+    "v8_10": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 8,
+        "word": "Semester",
+        "meaning": "Học kỳ",
+        "type": "noun"
+      }
+    },
+    "v8_11": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Library",
+        "meaning": "Thư viện",
+        "type": "noun"
+      }
+    },
+    "v8_12": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Exam",
+        "meaning": "Kỳ thi",
+        "type": "noun"
+      }
+    },
+    "v8_13": {
+      "cefr_level": null,
+      "oxford_level": null,
+      "source": "not in Oxford 3000/5000 headword/POS list",
+      "expected": {
+        "unit_id": 8,
+        "word": "Classmate",
+        "meaning": "Bạn cùng lớp",
+        "type": "noun"
+      }
+    },
+    "v8_14": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Textbook",
+        "meaning": "Sách giáo khoa",
+        "type": "noun"
+      }
+    },
+    "v8_15": {
+      "cefr_level": null,
+      "oxford_level": "C1",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Absent",
+        "meaning": "Vắng mặt",
+        "type": "adj"
+      }
+    },
+    "v8_2": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Knowledge",
+        "meaning": "Kiến thức",
+        "type": "noun"
+      }
+    },
+    "v8_3": {
+      "cefr_level": "B1",
+      "oxford_level": "B1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Graduate",
+        "meaning": "Tốt nghiệp",
+        "type": "verb"
+      }
+    },
+    "v8_4": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Lecture",
+        "meaning": "Bài giảng",
+        "type": "noun"
+      }
+    },
+    "v8_5": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Improve",
+        "meaning": "Cải thiện",
+        "type": "verb"
+      }
+    },
+    "v8_6": {
+      "cefr_level": "B2",
+      "oxford_level": "B2",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Scholarship",
+        "meaning": "Học bổng",
+        "type": "noun"
+      }
+    },
+    "v8_7": {
+      "cefr_level": "A2",
+      "oxford_level": "A2",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Uniform",
+        "meaning": "Đồng phục",
+        "type": "noun"
+      }
+    },
+    "v8_8": {
+      "cefr_level": "A1",
+      "oxford_level": "A1",
+      "source": "Oxford 3000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Subject",
+        "meaning": "Môn học",
+        "type": "noun"
+      }
+    },
+    "v8_9": {
+      "cefr_level": null,
+      "oxford_level": "C1",
+      "source": "Oxford 5000",
+      "expected": {
+        "unit_id": 8,
+        "word": "Principal",
+        "meaning": "Hiệu trưởng",
+        "type": "noun"
+      }
+    }
+  },
+  "questions": {
+    "q1_1": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "multipleChoice",
+        "question_text": "Từ nào có nghĩa là 'Giới thiệu'?",
+        "correct_answer": "Introduce",
+        "options": "[\"Introduce\", \"Interview\", \"Internet\", \"Inside\"]"
+      }
+    },
+    "q1_10": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Hẹn gặp lại bạn sau'",
+        "correct_answer": "[\"See\", \"you\", \"later\"]",
+        "options": "[\"later\", \"See\", \"you\", \"meet\", \"soon\"]"
+      }
+    },
+    "q1_2": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "typing",
+        "question_text": "Họ (tên) tiếng Anh là gì?",
+        "correct_answer": "Surname",
+        "options": null
+      }
+    },
+    "q1_3": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "listening",
+        "question_text": "Nationality",
+        "correct_answer": "Quốc tịch",
+        "options": "[\"Quốc tịch\", \"Quốc gia\", \"Thành phố\", \"Ngôn ngữ\"]"
+      }
+    },
+    "q1_4": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Rất vui được gặp bạn'",
+        "correct_answer": "[\"Nice\", \"to\", \"meet\", \"you\"]",
+        "options": "[\"you\", \"Nice\", \"see\", \"meet\", \"to\"]"
+      }
+    },
+    "q1_5": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "multipleChoice",
+        "question_text": "Từ 'Neighbor' nghĩa là gì?",
+        "correct_answer": "Hàng xóm",
+        "options": "[\"Người lạ\", \"Bạn bè\", \"Hàng xóm\", \"Đồng nghiệp\"]"
+      }
+    },
+    "q1_6": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Biệt danh của tôi là Cat'",
+        "correct_answer": "[\"My\", \"nickname\", \"is\", \"Cat\"]",
+        "options": "[\"is\", \"Cat\", \"name\", \"My\", \"nickname\"]"
+      }
+    },
+    "q1_7": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "listening",
+        "question_text": "Stranger",
+        "correct_answer": "Người lạ",
+        "options": "[\"Người quen\", \"Người lạ\", \"Sức mạnh\", \"Đường phố\"]"
+      }
+    },
+    "q1_8": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "typing",
+        "question_text": "Địa chỉ (tiếng Anh là gì?)",
+        "correct_answer": "Address",
+        "options": null
+      }
+    },
+    "q1_9": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 1,
+        "type": "multipleChoice",
+        "question_text": "Hành động 'Shake hands' là gì?",
+        "correct_answer": "Bắt tay",
+        "options": "[\"Vẫy tay\", \"Bắt tay\", \"Ôm\", \"Cúi chào\"]"
+      }
+    },
+    "q2_1": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "multipleChoice",
+        "question_text": "Ẩm ướt trong tiếng Anh là gì",
+        "correct_answer": "Humid",
+        "options": "[\"Humid\", \"Human\", \"Hot\", \"Heat\"]"
+      }
+    },
+    "q2_10": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Khí hậu thì nhiệt đới'",
+        "correct_answer": "[\"The\", \"climate\", \"is\", \"tropical\"]",
+        "options": "[\"is\", \"The\", \"climate\", \"tropical\", \"hot\"]"
+      }
+    },
+    "q2_2": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "listening",
+        "question_text": "Forecast",
+        "correct_answer": "Dự báo",
+        "options": "[\"Dự báo\", \"Rừng cây\", \"Cơn bão\", \"Phía trước\"]"
+      }
+    },
+    "q2_3": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Hôm nay trời nắng'",
+        "correct_answer": "[\"It\", \"is\", \"sunny\", \"today\"]",
+        "options": "[\"sun\", \"It\", \"sunny\", \"today\", \"is\"]"
+      }
+    },
+    "q2_4": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "typing",
+        "question_text": "Nhiệt độ (tiếng Anh là gì?)",
+        "correct_answer": "Temperature",
+        "options": null
+      }
+    },
+    "q2_5": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "multipleChoice",
+        "question_text": "Mùa nào lá thường rụng?",
+        "correct_answer": "Autumn",
+        "options": "[\"Spring\", \"Summer\", \"Autumn\", \"Winter\"]"
+      }
+    },
+    "q2_6": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Đừng quên cây dù'",
+        "correct_answer": "[\"Do not\", \"forget\", \"the\", \"umbrella\"]",
+        "options": "[\"umbrella\", \"the\", \"forget\", \"Do not\", \"rain\"]"
+      }
+    },
+    "q2_7": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "listening",
+        "question_text": "Stormy",
+        "correct_answer": "Có bão",
+        "options": "[\"Có nắng\", \"Có bão\", \"Có tuyết\", \"Có gió\"]"
+      }
+    },
+    "q2_8": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "typing",
+        "question_text": "Áo mưa (tiếng Anh là gì?)",
+        "correct_answer": "Raincoat",
+        "options": null
+      }
+    },
+    "q2_9": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 2,
+        "type": "multipleChoice",
+        "question_text": "'Freezing' nghĩa là gì?",
+        "correct_answer": "Lạnh cóng",
+        "options": "[\"Mát mẻ\", \"Lạnh cóng\", \"Đóng băng\", \"Nóng bức\"]"
+      }
+    },
+    "q3_1": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "multipleChoice",
+        "question_text": "Khoảng thời gian 100 năm?",
+        "correct_answer": "Century",
+        "options": "[\"Decade\", \"Century\", \"Millennium\", \"Year\"]"
+      }
+    },
+    "q3_10": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Chúng tôi dậy lúc bình minh'",
+        "correct_answer": "[\"We\", \"woke up\", \"at\", \"dawn\"]",
+        "options": "[\"at\", \"We\", \"dawn\", \"woke up\", \"sun\"]"
+      }
+    },
+    "q3_2": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "listening",
+        "question_text": "Schedule",
+        "correct_answer": "Lịch trình",
+        "options": "[\"Trường học\", \"Lịch trình\", \"Kỹ năng\", \"Thước đo\"]"
+      }
+    },
+    "q3_3": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Tôi đi ngủ lúc nửa đêm'",
+        "correct_answer": "[\"I\", \"go to\", \"bed\", \"at\", \"midnight\"]",
+        "options": "[\"midnight\", \"at\", \"go to\", \"I\", \"bed\"]"
+      }
+    },
+    "q3_4": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "typing",
+        "question_text": "Cuối tuần (tiếng Anh là gì?)",
+        "correct_answer": "Weekend",
+        "options": null
+      }
+    },
+    "q3_5": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "multipleChoice",
+        "question_text": "'Immediately' nghĩa là gì?",
+        "correct_answer": "Ngay lập tức",
+        "options": "[\"Thỉnh thoảng\", \"Ngay lập tức\", \"Gần đây\", \"Từ từ\"]"
+      }
+    },
+    "q3_6": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Bây giờ là 3 giờ 15'",
+        "correct_answer": "[\"It is\", \"a\", \"quarter\", \"past\", \"three\"]",
+        "options": "[\"three\", \"quarter\", \"past\", \"It is\", \"a\"]"
+      }
+    },
+    "q3_7": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "listening",
+        "question_text": "Calendar",
+        "correct_answer": "Lịch",
+        "options": "[\"Lịch\", \"Máy tính\", \"Bàn phím\", \"Danh sách\"]"
+      }
+    },
+    "q3_8": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "typing",
+        "question_text": "Cuộc hẹn (tiếng Anh là gì?)",
+        "correct_answer": "Appointment",
+        "options": null
+      }
+    },
+    "q3_9": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 3,
+        "type": "multipleChoice",
+        "question_text": "Người luôn đúng giờ là người?",
+        "correct_answer": "Punctual",
+        "options": "[\"Late\", \"Punctual\", \"Early\", \"Lazy\"]"
+      }
+    },
+    "q4_1": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "multipleChoice",
+        "question_text": "Người tính tiền tại quầy gọi là?",
+        "correct_answer": "Cashier",
+        "options": "[\"Customer\", \"Cashier\", \"Manager\", \"Staff\"]"
+      }
+    },
+    "q4_10": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Bạn có thẻ tín dụng không?'",
+        "correct_answer": "[\"Do\",\"you\",\"have\",\"a\",\"credit\",\"card\"]",
+        "options": "[\"card\",\"credit\",\"have\",\"Do\",\"you\",\"a\"]"
+      }
+    },
+    "q4_2": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "listening",
+        "question_text": "Receipt",
+        "correct_answer": "Hóa đơn",
+        "options": "[\"Công thức\", \"Hóa đơn\", \"Nhận lấy\", \"Tiền lẻ\"]"
+      }
+    },
+    "q4_3": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "typing",
+        "question_text": "Đắt tiền (trái nghĩa với Cheap)",
+        "correct_answer": "Expensive",
+        "options": null
+      }
+    },
+    "q4_4": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Cái này quá đắt'",
+        "correct_answer": "[\"This\", \"is\", \"too\", \"expensive\"]",
+        "options": "[\"expensive\", \"too\", \"This\", \"is\", \"cheap\"]"
+      }
+    },
+    "q4_5": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "multipleChoice",
+        "question_text": "Hành động trả giá để mua rẻ hơn?",
+        "correct_answer": "Bargain",
+        "options": "[\"Purchase\", \"Refund\", \"Bargain\", \"Discount\"]"
+      }
+    },
+    "q4_6": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Phòng thử đồ ở đâu?'",
+        "correct_answer": "[\"Where\",\"is\",\"the\",\"fitting\",\"room\"]",
+        "options": "[\"room\",\"fitting\",\"Where\",\"the\",\"is\"]"
+      }
+    },
+    "q4_7": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "listening",
+        "question_text": "Discount",
+        "correct_answer": "Giảm giá",
+        "options": "[\"Tăng giá\", \"Giảm giá\", \"Miễn phí\", \"Hết hàng\"]"
+      }
+    },
+    "q4_8": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "typing",
+        "question_text": "Ví tiền (tiếng Anh là gì?)",
+        "correct_answer": "Wallet",
+        "options": null
+      }
+    },
+    "q4_9": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 4,
+        "type": "multipleChoice",
+        "question_text": "Khi trả lại hàng, bạn nhận được gì?",
+        "correct_answer": "Refund",
+        "options": "[\"Receipt\", \"Refund\", \"Discount\", \"Gift\"]"
+      }
+    },
+    "q5_1": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "multipleChoice",
+        "question_text": "Người huấn luyện đội bóng?",
+        "correct_answer": "Coach",
+        "options": "[\"Referee\", \"Coach\", \"Athlete\", \"Captain\"]"
+      }
+    },
+    "q5_10": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Tôi chạy bộ mỗi sáng'",
+        "correct_answer": "[\"I\", \"go\", \"jogging\", \"every\", \"morning\"]",
+        "options": "[\"jogging\", \"morning\", \"go\", \"I\", \"every\"]"
+      }
+    },
+    "q5_2": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "listening",
+        "question_text": "Victory",
+        "correct_answer": "Chiến thắng",
+        "options": "[\"Thất bại\", \"Chiến thắng\", \"Hòa\", \"Giải đấu\"]"
+      }
+    },
+    "q5_3": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Bơi lội tốt cho sức khỏe'",
+        "correct_answer": "[\"Swimming\", \"is\", \"good\", \"for\", \"health\"]",
+        "options": "[\"health\", \"good\", \"for\", \"Swimming\", \"is\"]"
+      }
+    },
+    "q5_4": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "typing",
+        "question_text": "Sân vận động (tiếng Anh là gì?)",
+        "correct_answer": "Stadium",
+        "options": null
+      }
+    },
+    "q5_5": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "multipleChoice",
+        "question_text": "Người thi đấu đối đầu với bạn?",
+        "correct_answer": "Opponent",
+        "options": "[\"Teammate\", \"Opponent\", \"Audience\", \"Fan\"]"
+      }
+    },
+    "q5_6": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Chúng tôi đã thắng giải đấu'",
+        "correct_answer": "[\"We\", \"won\", \"the\", \"tournament\"]",
+        "options": "[\"tournament\", \"won\", \"the\", \"We\", \"game\"]"
+      }
+    },
+    "q5_7": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "listening",
+        "question_text": "Athlete",
+        "correct_answer": "Vận động viên",
+        "options": "[\"Khán giả\", \"Vận động viên\", \"Huấn luyện viên\", \"Trọng tài\"]"
+      }
+    },
+    "q5_8": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "typing",
+        "question_text": "Cơ bắp (tiếng Anh là gì?)",
+        "correct_answer": "Muscle",
+        "options": null
+      }
+    },
+    "q5_9": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 5,
+        "type": "multipleChoice",
+        "question_text": "Người thổi còi trong trận đấu?",
+        "correct_answer": "Referee",
+        "options": "[\"Coach\", \"Referee\", \"Player\", \"Manager\"]"
+      }
+    },
+    "q6_1": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "multipleChoice",
+        "question_text": "Tiền nhận được hàng tháng khi đi làm?",
+        "correct_answer": "Salary",
+        "options": "[\"Bonus\", \"Salary\", \"Money\", \"Cash\"]"
+      }
+    },
+    "q6_10": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Tuyển thêm nhân viên'",
+        "correct_answer": "[\"Recruit\", \"more\", \"staff\"]",
+        "options": "[\"staff\", \"more\", \"Recruit\", \"hire\"]"
+      }
+    },
+    "q6_2": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "listening",
+        "question_text": "Colleague",
+        "correct_answer": "Đồng nghiệp",
+        "options": "[\"Cao đẳng\", \"Đồng nghiệp\", \"Sếp\", \"Khách hàng\"]"
+      }
+    },
+    "q6_3": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Tôi có một cuộc phỏng vấn'",
+        "correct_answer": "[\"I\", \"have\", \"an\", \"interview\"]",
+        "options": "[\"interview\", \"a\", \"an\", \"have\", \"I\"]"
+      }
+    },
+    "q6_4": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "typing",
+        "question_text": "Kinh nghiệm (tiếng Anh là gì?)",
+        "correct_answer": "Experience",
+        "options": null
+      }
+    },
+    "q6_5": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "multipleChoice",
+        "question_text": "Khi bạn già và ngừng làm việc hoàn toàn?",
+        "correct_answer": "Retire",
+        "options": "[\"Resign\", \"Retire\", \"Fire\", \"Hire\"]"
+      }
+    },
+    "q6_6": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Ký vào hợp đồng'",
+        "correct_answer": "[\"Sign\", \"the\", \"contract\"]",
+        "options": "[\"contract\", \"the\", \"Sign\", \"paper\"]"
+      }
+    },
+    "q6_7": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "listening",
+        "question_text": "Promotion",
+        "correct_answer": "Thăng chức",
+        "options": "[\"Giáng chức\", \"Thăng chức\", \"Sa thải\", \"Tuyển dụng\"]"
+      }
+    },
+    "q6_8": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "typing",
+        "question_text": "Hạn chót (tiếng Anh là gì?)",
+        "correct_answer": "Deadline",
+        "options": null
+      }
+    },
+    "q6_9": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 6,
+        "type": "multipleChoice",
+        "question_text": "Người làm thuê gọi là gì?",
+        "correct_answer": "Employee",
+        "options": "[\"Employer\", \"Employee\", \"Boss\", \"Director\"]"
+      }
+    },
+    "q7_1": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "multipleChoice",
+        "question_text": "Việc nhà tiếng Anh là gì?",
+        "correct_answer": "Housework",
+        "options": "[\"Homework\", \"Housework\", \"Working\", \"Job\"]"
+      }
+    },
+    "q7_10": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Chuẩn bị bữa tối'",
+        "correct_answer": "[\"Prepare\", \"dinner\"]",
+        "options": "[\"dinner\", \"Prepare\", \"make\", \"cook\"]"
+      }
+    },
+    "q7_2": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "listening",
+        "question_text": "Routine",
+        "correct_answer": "Thói quen",
+        "options": "[\"Đường đi\", \"Thói quen\", \"Luật lệ\", \"Rễ cây\"]"
+      }
+    },
+    "q7_3": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Tôi thức dậy lúc 6 giờ'",
+        "correct_answer": "[\"I\", \"wake up\", \"at\", \"6\", \"o'clock\"]",
+        "options": "[\"wake up\", \"at\", \"I\", \"on\", \"6\", \"o'clock\"]"
+      }
+    },
+    "q7_4": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "typing",
+        "question_text": "Giặt ủi (tiếng Anh là gì?)",
+        "correct_answer": "Laundry",
+        "options": null
+      }
+    },
+    "q7_5": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "multipleChoice",
+        "question_text": "Commute nghĩa là gì?",
+        "correct_answer": "Đi lại (đi làm)",
+        "options": "[\"Giao tiếp\", \"Đi lại (đi làm)\", \"Cộng đồng\", \"Máy tính\"]"
+      }
+    },
+    "q7_6": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Đánh răng hai lần'",
+        "correct_answer": "[\"Brush\", \"teeth\", \"twice\"]",
+        "options": "[\"teeth\", \"twice\", \"Brush\", \"clean\"]"
+      }
+    },
+    "q7_7": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "listening",
+        "question_text": "Relax",
+        "correct_answer": "Thư giãn",
+        "options": "[\"Làm việc\", \"Thư giãn\", \"Căng thẳng\", \"Ngủ\"]"
+      }
+    },
+    "q7_8": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "typing",
+        "question_text": "Rác thải (tiếng Anh là gì?)",
+        "correct_answer": "Garbage",
+        "options": null
+      }
+    },
+    "q7_9": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 7,
+        "type": "multipleChoice",
+        "question_text": "Giấc ngủ ngắn vào buổi trưa?",
+        "correct_answer": "Nap",
+        "options": "[\"Sleep\", \"Nap\", \"Dream\", \"Rest\"]"
+      }
+    },
+    "q8_1": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "multipleChoice",
+        "question_text": "Nơi chứa rất nhiều sách để đọc?",
+        "correct_answer": "Library",
+        "options": "[\"Laboratory\", \"Library\", \"Bookstore\", \"Classroom\"]"
+      }
+    },
+    "q8_10": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Mở sách giáo khoa ra'",
+        "correct_answer": "[\"Open\", \"your\", \"textbook\"]",
+        "options": "[\"textbook\", \"your\", \"Open\", \"book\"]"
+      }
+    },
+    "q8_2": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "listening",
+        "question_text": "Knowledge",
+        "correct_answer": "Kiến thức",
+        "options": "[\"Biết\", \"Kiến thức\", \"Thông minh\", \"Sự thật\"]"
+      }
+    },
+    "q8_3": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Cô ấy sẽ tốt nghiệp năm sau'",
+        "correct_answer": "[\"She\", \"will\", \"graduate\", \"next\", \"year\"]",
+        "options": "[\"year\", \"next\", \"graduate\", \"will\", \"She\"]"
+      }
+    },
+    "q8_4": {
+      "cefr_level": "B2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "typing",
+        "question_text": "Học bổng (tiếng Anh là gì?)",
+        "correct_answer": "Scholarship",
+        "options": null
+      }
+    },
+    "q8_5": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "multipleChoice",
+        "question_text": "Người đứng đầu một trường học?",
+        "correct_answer": "Principal",
+        "options": "[\"Teacher\", \"Student\", \"Principal\", \"Janitor\"]"
+      }
+    },
+    "q8_6": {
+      "cefr_level": "A1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "arrange",
+        "question_text": "Sắp xếp: 'Cải thiện tiếng Anh của tôi'",
+        "correct_answer": "[\"Improve\", \"my\", \"English\"]",
+        "options": "[\"my\", \"English\", \"Improve\", \"study\"]"
+      }
+    },
+    "q8_7": {
+      "cefr_level": "B1",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "listening",
+        "question_text": "Assignment",
+        "correct_answer": "Bài tập được giao",
+        "options": "[\"Bài kiểm tra\", \"Bài tập được giao\", \"Chữ ký\", \"Đánh giá\"]"
+      }
+    },
+    "q8_8": {
+      "cefr_level": "A2",
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "typing",
+        "question_text": "Đồng phục (tiếng Anh là gì?)",
+        "correct_answer": "Uniform",
+        "options": null
+      }
+    },
+    "q8_9": {
+      "cefr_level": null,
+      "basis": "HisuESL exercise review: Oxford target vocabulary plus sentence structure; not an Oxford certified question",
+      "expected": {
+        "unit_id": 8,
+        "type": "multipleChoice",
+        "question_text": "Trái nghĩa với 'Present' (Có mặt) là?",
+        "correct_answer": "Absent",
+        "options": "[\"Late\", \"Absent\", \"Early\", \"Here\"]"
+      }
+    }
+  }
+}

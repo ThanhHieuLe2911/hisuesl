@@ -1,9 +1,7 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/session.php';
 if (!isset($_SESSION['admin_id'])) {
-    header('Location: /hisuesl_backend/admin/login.php');
+    header('Location: ' . adminUrl('login.php'));
     exit;
 }
-?>
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') verifyCsrf();

@@ -1,8 +1,8 @@
 <?php
+require_once __DIR__ . '/includes/bootstrap.php';
 $pageTitle = 'Dashboard';
 $currentPage = 'dashboard';
 
-require_once __DIR__ . '/../config/database.php';
 include __DIR__ . '/partials/header.php';
 
 // Thong ke co ban
@@ -59,6 +59,27 @@ $unitStats = $db->query("
 </div>
 
 <!-- Quick Actions -->
+<?php
+$levelCoverage = $db->query("SELECT t.id, t.title, l.code,
+    (SELECT COUNT(*) FROM vocabularies v WHERE v.unit_id=t.id AND v.cefr_level=l.code) AS vocab_count,
+    (SELECT COUNT(*) FROM questions q WHERE q.unit_id=t.id AND q.cefr_level=l.code) AS question_count
+    FROM topics t CROSS JOIN cefr_levels l ORDER BY t.id,l.sort_order")->fetchAll();
+$pendingV = $db->query('SELECT COUNT(*) FROM vocabularies WHERE cefr_level IS NULL')->fetchColumn();
+$pendingQ = $db->query('SELECT COUNT(*) FROM questions WHERE cefr_level IS NULL')->fetchColumn();
+?>
+<div class="card">
+    <h2>Học liệu A1–B2</h2>
+    <p>Chờ đối chiếu / ngoài phạm vi: <?= (int)$pendingV ?> từ vựng, <?= (int)$pendingQ ?> câu hỏi. Các mục này giữ nguyên ID và không xuất hiện trong bài học theo trình độ.</p>
+    <div class="table-container"><table>
+        <thead><tr><th>Chủ đề</th><th>CEFR</th><th>Từ vựng</th><th>Câu hỏi</th><th>Tình trạng</th></tr></thead>
+        <tbody><?php foreach ($levelCoverage as $row): ?>
+            <tr><td><?= htmlspecialchars($row['title']) ?></td><td><?= $row['code'] ?></td>
+            <td><a href="vocabularies/index.php?unit_id=<?= $row['id'] ?>&amp;level=<?= $row['code'] ?>"><?= $row['vocab_count'] ?></a></td>
+            <td><a href="questions/index.php?unit_id=<?= $row['id'] ?>&amp;level=<?= $row['code'] ?>"><?= $row['question_count'] ?></a></td>
+            <td><?= $row['vocab_count'] >= 15 && $row['question_count'] >= 10 ? 'Đủ bộ khởi đầu' : 'Cần bổ sung' ?></td></tr>
+        <?php endforeach; ?></tbody>
+    </table></div>
+</div>
 <div class="quick-actions" style="margin-bottom: 28px;">
     <a href="topics/index.php" class="btn btn-primary"><i class="ri-book-2-line"></i> Quản lý Topics</a>
     <a href="vocabularies/index.php" class="btn btn-primary"><i class="ri-file-word-2-line"></i> Quản lý Vocabularies</a>
@@ -91,7 +112,7 @@ $unitStats = $db->query("
                         <td>
                             <?php
                             $badgeClass = match($s['type']) {
-                                'multiple_choice' => 'badge-info',
+                                'multipleChoice' => 'badge-info',
                                 'true_false' => 'badge-success',
                                 'fill_blank' => 'badge-warning',
                                 default => 'badge-accent',

@@ -1,64 +1,28 @@
 <?php
+require_once __DIR__ . '/../includes/bootstrap.php';
 $pageTitle = 'Sửa Topic';
 $currentPage = 'topics';
-$breadcrumb = [
-    'Dashboard' => '/hisuesl_backend/admin/index.php',
-    'Topics' => '/hisuesl_backend/admin/topics/index.php',
-    'Sửa' => '#'
-];
-
-require_once __DIR__ . '/../../config/database.php';
-include __DIR__ . '/../partials/header.php';
-
-$id = $_GET['id'] ?? null;
-if (!$id) {
-    header('Location: index.php');
-    exit;
-}
-
-$stmt = $db->prepare("SELECT * FROM topics WHERE id = ?");
-$stmt->execute([$id]);
-$topic = $stmt->fetch(PDO::FETCH_ASSOC);
-
-if (!$topic) {
-    header('Location: index.php');
-    exit;
-}
-
+$breadcrumb = ['Dashboard' => adminUrl('index.php'), 'topics' => 'index.php'];
 $errors = [];
 $success = false;
+try { $id = ContentRules::positiveId($_GET['id'] ?? ''); } catch (InvalidArgumentException $e) { header('Location: index.php'); exit; }
+$topic = $content->find('topics', $id);
+if (!$topic) { $_SESSION['flash_error'] = 'Bản ghi không tồn tại.'; header('Location: index.php'); exit; }
 $values = [
-    'title'       => $topic['title'],
+    'title' => $topic['title'] ?? '',
     'description' => $topic['description'] ?? '',
-    'image_path'  => $topic['image_path'] ?? '',
-    'color'       => $topic['color'] ?? '#6c5ce7'
+    'image_path' => $topic['image_path'] ?? '',
+    'color' => $topic['color'] ?? ''
 ];
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $values['title']       = trim($_POST['title'] ?? '');
-    $values['description'] = trim($_POST['description'] ?? '');
-    $values['image_path']  = trim($_POST['image_path'] ?? '');
-    $values['color']       = trim($_POST['color'] ?? '#6c5ce7');
-
-    if (empty($values['title'])) {
-        $errors[] = 'Title là bắt buộc.';
-    }
-    if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $values['color'])) {
-        $errors['color'] = 'Màu sắc phải dạng HEX (VD: #FF5500).';
-    }
-
-    if (empty($errors)) {
-        $stmt = $db->prepare("UPDATE topics SET title = ?, description = ?, image_path = ?, color = ? WHERE id = ?");
-        $stmt->execute([
-            $values['title'],
-            $values['description'],
-            $values['image_path'],
-            $values['color'],
-            $id
-        ]);
-        $success = true;
-    }
+    $values = formValues($values);
+    try {
+        $content->save('topics', $values, $id);
+        $_SESSION['flash_success'] = 'Lưu dữ liệu thành công!';
+        header('Location: index.php'); exit;
+    } catch (InvalidArgumentException | PDOException $e) { $errors[] = adminError($e); }
 }
+include __DIR__ . '/../partials/header.php';
 ?>
 
 <div class="page-header">
@@ -97,6 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <form method="POST" autocomplete="off">
+        <?= csrfField() ?>
         <div class="form-row">
             <div class="form-group">
                 <label>Title <span class="required">*</span></label>

@@ -1,21 +1,21 @@
 <?php
 class Topic {
-    private PDO $db;
-
-    public function __construct(PDO $db) {
-        $this->db = $db;
+    public function __construct(private PDO $db) {}
+    private function select(?int $id, ?string $level): array {
+        $params = [];
+        $filter = '';
+        if ($level !== null) { $filter = ' AND cefr_level = ?'; $params = [$level, $level]; }
+        $sql = "SELECT t.*,
+            (SELECT COUNT(*) FROM vocabularies WHERE unit_id = t.id $filter) AS vocabulary_count,
+            (SELECT COUNT(*) FROM questions WHERE unit_id = t.id $filter) AS question_count FROM topics t";
+        if ($id !== null) { $sql .= ' WHERE t.id = ?'; $params[] = $id; }
+        $stmt = $this->db->prepare($sql . ' ORDER BY t.id');
+        $stmt->execute($params);
+        return array_map(static function ($row) use ($level) {
+            $row['cefr_level'] = $level;
+            return $row;
+        }, $stmt->fetchAll());
     }
-
-    public function getAll(): array {
-        $stmt = $this->db->query("SELECT * FROM topics ORDER BY id ASC");
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    public function getById(int $id): ?array {
-        $stmt = $this->db->prepare("SELECT * FROM topics WHERE id = ?");
-        $stmt->execute([$id]);
-        $result = $stmt->fetch(PDO::FETCH_ASSOC);
-        return $result ?: null;
-    }
+    public function getAll(?string $level = null): array { return $this->select(null, $level); }
+    public function getById(int $id, ?string $level = null): ?array { return $this->select($id, $level)[0] ?? null; }
 }
-?>

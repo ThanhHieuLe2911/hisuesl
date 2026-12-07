@@ -1,9 +1,10 @@
+import '../../../core/models/cefr_level.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class UserDataService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
-  
+
   String get _uid {
     final auth = FirebaseAuth.instance;
     if (auth.currentUser == null) {
@@ -21,7 +22,7 @@ class UserDataService {
     try {
       final doc = await _userDoc.get();
       if (!doc.exists) return null;
-      
+
       final data = doc.data() as Map<String, dynamic>;
       return UserData.fromMap(data);
     } catch (e) {
@@ -60,15 +61,7 @@ class UserData {
   }
 
   /// Lấy mức độ từ level string (A1, A2, B1, B2)
-  String get levelTag {
-    // Extract A1/A2/B1/B2 from level string like "Người mới (A1)"
-    final regex = RegExp(r'\((A[12]|B[12])\)');
-    final match = regex.firstMatch(level);
-    if (match != null) {
-      return match.group(1)!;
-    }
-    return 'A1'; // Default fallback
-  }
+  String get levelTag => CefrLevel.parse(level) ?? 'Chưa chọn';
 
   /// Tạo system prompt với user context
   String buildSystemPrompt() {

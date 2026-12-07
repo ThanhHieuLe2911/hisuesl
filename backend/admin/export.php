@@ -1,59 +1,34 @@
 <?php
-require_once __DIR__ . '/../config/database.php';
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../services/ContentCsv.php';
+$type = $_GET['type'] ?? null;
+if ($type !== null && (!is_string($type) || !isset(ContentCsv::COLUMNS[$type]))) {
+    http_response_code(400); exit('Loại dữ liệu không hợp lệ.');
 }
-if (!isset($_SESSION['admin_id'])) {
-    header('Location: login.php');
-    exit;
+$tables = $type === null ? array_keys(ContentCsv::COLUMNS) : [$type];
+$levelFilter = queryText('level');
+if ($levelFilter !== '') {
+    try { $levelFilter = ContentRules::cefrLevel($levelFilter); }
+    catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
 }
-
-$filename = 'hisuesl_export_' . date('Ymd_His') . '.csv';
-
+// Read a consistent snapshot before sending the download headers.
+$db->beginTransaction();
+$export = [];
+try {
+    foreach ($tables as $table) {
+        $filtered = $levelFilter !== '' && $table !== 'topics';
+        $stmt = $db->prepare("SELECT * FROM `$table`" . ($filtered ? ' WHERE cefr_level = ?' : '') . ' ORDER BY id');
+        $stmt->execute($filtered ? [$levelFilter] : []);
+        $export[$table] = $stmt->fetchAll();
+    }
+    $db->commit();
+} catch (Throwable $e) {
+    if ($db->inTransaction()) $db->rollBack();
+    throw $e;
+}
 header('Content-Type: text/csv; charset=utf-8');
-header('Content-Disposition: attachment; filename=' . $filename);
-
-// BOM UTF-8 for Excel
-echo "\xEF\xBB\xBF";
-
-// === TOPICS ===
-$topics = $db->query("SELECT * FROM topics ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
-echo "=== TOPICS ===\n";
-echo "id,title,description,image_path,color\n";
-foreach ($topics as $t) {
-    echo "{$t['id']},";
-    echo '"' . str_replace('"', '""', $t['title']) . '",';
-    echo '"' . str_replace('"', '""', $t['description'] ?? '') . '",';
-    echo '"' . str_replace('"', '""', $t['image_path'] ?? '') . '",';
-    echo '"' . str_replace('"', '""', $t['color'] ?? '') . '"';
-    echo "\n";
-}
-
-// === VOCABULARIES ===
-$vocabs = $db->query("SELECT * FROM vocabularies ORDER BY unit_id, id")->fetchAll(PDO::FETCH_ASSOC);
-echo "\n=== VOCABULARIES ===\n";
-echo "id,unit_id,word,meaning,pronunciation,type,example_sentence\n";
-foreach ($vocabs as $v) {
-    echo "{$v['id']},{$v['unit_id']},";
-    echo '"' . str_replace('"', '""', $v['word']) . '",';
-    echo '"' . str_replace('"', '""', $v['meaning']) . '",';
-    echo '"' . str_replace('"', '""', $v['pronunciation'] ?? '') . '",';
-    echo '"' . str_replace('"', '""', $v['type'] ?? '') . '",';
-    echo '"' . str_replace('"', '""', $v['example_sentence'] ?? '') . '"';
-    echo "\n";
-}
-
-// === QUESTIONS ===
-$questions = $db->query("SELECT * FROM questions ORDER BY unit_id, id")->fetchAll(PDO::FETCH_ASSOC);
-echo "\n=== QUESTIONS ===\n";
-echo "id,unit_id,type,question_text,correct_answer,options\n";
-foreach ($questions as $q) {
-    echo "{$q['id']},{$q['unit_id']},";
-    echo '"' . str_replace('"', '""', $q['type']) . '",';
-    echo '"' . str_replace('"', '""', $q['question_text']) . '",';
-    echo '"' . str_replace('"', '""', $q['correct_answer']) . '",';
-    echo '"' . str_replace('"', '""', $q['options'] ?? '') . '"';
-    echo "\n";
-}
-exit;
+header('Content-Disposition: attachment; filename="hisuesl_export_' . date('Ymd_His') . '.csv"');
+$stream = fopen('php://output', 'w');
+fwrite($stream, "\xEF\xBB\xBF");
+foreach ($export as $table => $rows) ContentCsv::write($stream, $table, $rows, $type === null);
+fclose($stream);

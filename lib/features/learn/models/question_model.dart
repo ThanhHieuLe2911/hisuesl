@@ -1,3 +1,4 @@
+import '../../../core/models/cefr_level.dart';
 import 'dart:convert';
 
 enum QuestionType {
@@ -8,6 +9,7 @@ enum QuestionType {
 }
 
 class QuestionModel {
+  final String? cefrLevel;
   final String id;
   final int unitId;
   final QuestionType type;
@@ -17,6 +19,7 @@ class QuestionModel {
   final String? explanation;
 
   QuestionModel({
+    this.cefrLevel,
     required this.id,
     required this.unitId,
     required this.type,
@@ -27,38 +30,55 @@ class QuestionModel {
   });
 
   factory QuestionModel.fromJson(Map<String, dynamic> json) {
-    List<String> options = [];
-    if (json['options'] != null) {
-      if (json['options'] is List) {
-        options = (json['options'] as List).map((e) => e.toString()).toList();
-      } else if (json['options'] is String && (json['options'] as String).isNotEmpty) {
-        try {
-          final parsed = jsonDecode(json['options'] as String);
-          if (parsed is List) options = parsed.map((e) => e.toString()).toList();
-        } catch (_) {}
+    final id = json['id']?.toString().trim() ?? '';
+    final unitId = int.tryParse(json['unit_id']?.toString() ?? '');
+    if (id.isEmpty || unitId == null || unitId <= 0) {
+      throw const FormatException('Question id/unit_id is invalid');
+    }
+    final type = _parseType(json['type']?.toString());
+    final options = _stringList(json['options'], 'options');
+    dynamic answer = json['correct_answer'];
+    if (type == QuestionType.arrange) {
+      answer = _stringList(answer, 'correct_answer');
+      if (answer == null || answer.isEmpty) {
+        throw const FormatException('Arrange answer must be a JSON array');
       }
+    } else if (answer is! String || answer.trim().isEmpty) {
+      throw const FormatException('correct_answer must be a nonempty string');
     }
-
-    dynamic correctAnswer = json['correct_answer'];
-    if (correctAnswer is String && correctAnswer.startsWith('[')) {
-      try {
-        correctAnswer = List<String>.from(jsonDecode(correctAnswer));
-      } catch (_) {}
+    if (type != QuestionType.typing &&
+        (options == null || options.length < 2)) {
+      throw const FormatException(
+          'This question requires at least two options');
     }
-
     return QuestionModel(
-      id: json['id']?.toString() ?? '',
-      unitId: json['unit_id'] as int? ?? 0,
-      type: _parseType(json['type'] as String?),
+      cefrLevel: json['cefr_level'] == null
+          ? null
+          : CefrLevel.require(json['cefr_level']),
+      id: id,
+      unitId: unitId,
+      type: type,
       questionText: json['question_text'] as String? ?? '',
-      correctAnswer: correctAnswer,
-      options: options.isEmpty ? null : options,
+      correctAnswer: answer,
+      options: type == QuestionType.typing ? null : options,
+      explanation: json['explanation'] as String?,
     );
   }
 
+  static List<String>? _stringList(dynamic value, String field) {
+    if (value == null || value == '') return null;
+    if (value is String) value = jsonDecode(value);
+    if (value is! List || value.any((item) => item is! String)) {
+      throw FormatException('$field must be a JSON array of strings');
+    }
+    return List<String>.from(value);
+  }
+
   static QuestionType _parseType(String? type) {
-    switch (type) {
-      case 'multipleChoice':
+    final normalized =
+        type?.trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
+    switch (normalized) {
+      case 'multiplechoice':
         return QuestionType.multipleChoice;
       case 'typing':
         return QuestionType.typing;
@@ -67,7 +87,7 @@ class QuestionModel {
       case 'arrange':
         return QuestionType.arrange;
       default:
-        return QuestionType.multipleChoice;
+        throw FormatException('Unsupported question type: $type');
     }
   }
 }

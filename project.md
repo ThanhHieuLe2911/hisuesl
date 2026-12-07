@@ -1,5 +1,7 @@
 # HisuESL - Project Overview
 
+> Cập nhật phần backend: xem [hướng dẫn vận hành và hợp đồng CRUD/API](backend/README.md). Các hướng dẫn chạy và hợp đồng dữ liệu được mô tả chi tiết tại đó.
+
 ## 1) Tổng quan
 
 HisuESL là một ứng dụng học tiếng Anh (ESL) dạng "lộ trình + từ vựng + quiz" kèm cơ chế game hoá (hearts/points/streak/achievements/rankings) và chatbot AI. Ứng dụng gồm **2 phần chính**:
@@ -232,7 +234,7 @@ Singleton pattern. Phát âm thanh từ `assets/sounds/`: `playCorrect()` (corre
 
 **`screens/home_screen.dart`:**
 - `HomeScreen`: Scaffold với `IndexedStack` (giữ trạng thái tab) + bottom navigation + FAB mở Hisubot
-- `PathView` (tab "Hành trình"): vẽ lộ trình theo `mockTopics`, unit unlock theo `learnedUnits`, tap unit → `QuizScreen`
+- `PathView` (tab "Hành trình"): vẽ lộ trình theo dữ liệu `TopicService` từ backend, unit unlock theo `learnedUnits`, tap unit → `QuizScreen`
 - `HeartTimer`: hiển thị countdown đến lần hồi hearts tiếp theo (10 phút/cái), tự gọi `regenerateOneHeart()` khi đến 0
 - Bottom nav: Journey, Vocabulary, Ranking, Profile
 
@@ -292,15 +294,15 @@ Singleton pattern. Phát âm thanh từ `assets/sounds/`: `playCorrect()` (corre
 #### Services
 
 **`services/api_service.dart`:**
-- Base URL: `http://192.168.1.40/hisuesl_backend/api/`
+- Base URL: lấy từ `API_BASE_URL` qua `--dart-define` hoặc `.env` gốc; mặc định `http://10.0.2.2:8080/api/` cho Android Emulator. Xem [backend/README.md](backend/README.md).
 - `get(endpoint)`: HTTP GET với timeout 10s, trả `{'success': bool, 'data': dynamic, 'isList': bool, 'error': string?}`
 
 **`services/topic_service.dart`:**
-- `getTopics()`: gọi backend `topics`, fetch vocab mỗi topic, fallback `mockTopics`
-- `getTopicById(id)`: gọi backend `topics?id=N` + vocab, fallback `mockTopics`
+- `getTopics()`: gọi backend `topics`, fetch vocab song song cho mỗi topic; báo lỗi khi API không sẵn sàng, không fallback mock
+- `getTopicById(id)`: gọi backend `topics?id=N` + vocab; trả null nếu chủ đề đã bị xóa
 
 **`services/question_service.dart`:**
-- `getQuestionsByUnit(unitId)`: gọi backend `questions?unit_id=N`, fallback `getQuestionsForUnit(unitId)` từ mock
+- `getQuestionsByUnit(unitId)`: gọi backend `questions?unit_id=N`; danh sách rỗng được giữ nguyên, không thay bằng mock
 
 **`services/vocab_service.dart`:**
 - `getFavoriteVocabIds()`: Stream lắng nghe subcollection `users/{uid}/favorites`, trả `List<String>` (doc IDs)
@@ -483,14 +485,15 @@ Front controller với CORS headers `*`. Rewrite rule `.htaccess` chuyển `/api
 
 ### 7.4 Config
 
-**`backend/config/database.php`:** Đọc `.env` (key=value, bỏ qua `#` comments) → `$db = new PDO("mysql:host=...;charset=utf8mb4", ...)`. Exit 500 nếu lỗi.
+**`backend/config/database.php`:** Dùng `config/environment.php`, đọc host/port/database/user/password từ `backend/.env`; kết nối PDO native prepared statements, UTF-8, kiểu số JSON nhất quán. Trả 503 và ghi log server khi lỗi; kiểm tra bằng `php backend/scripts/check_database.php`.
 
 **`backend/.env`:**
 ```
-DB_HOST=localhost
+DB_HOST=127.0.0.1
+DB_PORT=3306
 DB_NAME=hisuesl_db
 DB_USER=root
-DB_PASS=
+DB_PASS=your_mysql_password
 ```
 
 ---
@@ -517,19 +520,21 @@ DB_PASS=
 - `index.php`: list + vocab count per topic + edit/delete actions
 - `create.php`: form (title, description, image_path, color HEX + color picker sync JS)
 - `edit.php`: pre-populate form từ DB → UPDATE
-- `delete.php`: kiểm tra FK vocab → block nếu có, else DELETE
+- `delete.php`: GET chỉ xác nhận; POST có CSRF, chặn nếu còn từ vựng hoặc câu hỏi, xóa qua transaction
 
 ### 8.4 Vocabularies CRUD (`admin/vocabularies/`)
 
-- `index.php`: list + search (word/meaning LIKE) + filter by topic + pagination 20/page + edit only
+- `index.php`: list + search (word/meaning LIKE) + filter by topic + pagination 20/page + edit/delete
 - `create.php`: form (word, meaning, pronunciation, type dropdown, example_sentence, unit_id dropdown)
-- `edit.php`: pre-populate → UPDATE
+- `edit.php`: pre-populate → UPDATE, giữ nguyên ID khi chuyển chủ đề
+- `delete.php`: xác nhận và xóa từ vựng bằng POST có CSRF
 
 ### 8.5 Questions CRUD (`admin/questions/`)
 
-- `index.php`: list + filter by topic + filter by type (multiple_choice/true_false/fill_blank) + pagination + edit only
-- `create.php`: form (unit_id, type, question_text, correct_answer, options textarea). Options format: dòng đầu tiên đánh dấu `*` = đáp án đúng. Live preview bằng JS. `INSERT IGNORE`
-- `edit.php`: pre-populate → UPDATE
+- `index.php`: list + filter by topic + filter by type (multipleChoice/typing/listening/arrange) + pagination + edit/delete
+- `create.php`: form (unit_id, type, question_text, correct_answer, options textarea). Options: mỗi dòng một lựa chọn; đáp án phải khớp, dấu `*` tùy chọn. Dùng chung ContentRules/ContentService với edit/import; ID tự cấp, không dùng COUNT + 1.
+- `edit.php`: pre-populate → UPDATE, chuẩn hóa type và định dạng đáp án theo loại
+- `delete.php`: xác nhận và xóa bằng POST có CSRF
 
 ### 8.6 Export/Import
 
@@ -543,7 +548,7 @@ DB_PASS=
 - Drag & drop file input
 - BOM stripping
 - Section detection từ header
-- `INSERT IGNORE` để skip trùng ID
+- Giữ ID chuỗi; bỏ qua ID đã có. Kiểm tra bằng ContentRules/ContentService; một bản ghi mới lỗi thì rollback toàn bộ import.
 - Report: X inserted, Y skipped, errors list (max 20 shown)
 
 ### 8.7 Admin CSS (`admin/assets/style.css`)
@@ -650,7 +655,7 @@ CREATE TABLE learning_stats (
 - **Hardcoded secrets (NGUY HIỂM):**
   - `main.dart`: Gemini API key `AIzaSyDniuZBZtccOg-7raBjySRc-FszYJbo7OU`
   - `otp_service.dart`: Gmail SMTP credentials (`lecheche123456789@gmail.com` / `ssgk zrsa hxxb asez`)
-  - `api_service.dart`: Backend base URL `http://192.168.1.40/hisuesl_backend/api/` (có thể đổi IPv4 của mạng Internet)
+  - `api_service.dart`: Backend URL cấu hình bằng `API_BASE_URL`, không chứa IP Wi-Fi cố định.
 
 ### Backend PHP
 - Session-based auth cho admin panel (`$_SESSION['admin_id']`)
@@ -660,7 +665,7 @@ CREATE TABLE learning_stats (
 - CORS `*` trên API endpoints (production nên giới hạn)
 - File upload validation: extension whitelist (.csv/.txt), size limit 5MB
 - BOM stripping khi import CSV
-- Không có CSRF tokens (form admin không có protection)
+- Có CSRF token trên form ghi/xóa/import; bootstrap kiểm tra đăng nhập trước khi xử lý hoặc xuất HTML.
 
 ---
 
@@ -669,7 +674,7 @@ CREATE TABLE learning_stats (
 1. **Gemini API Key** hardcoded trong `main.dart` — nên chuyển vào environment variables hoặc Cloud Functions
 2. **SMTP credentials** hardcoded trong `otp_service.dart` — nên chuyển vào `.env` hoặc dùng backend trung gian
 3. **OTP client-side validation** — mã đúng truyền sang `OtpScreen` qua constructor (`actualOtp`) — production nên lưu OTP trên server với expiry
-4. **Backend base URL** hardcoded là local IPv4 của mạng Internet — production cần domain/hosted URL
+4. **Backend base URL** dùng `API_BASE_URL`; phát triển qua emulator/ADB reverse, triển khai qua domain HTTPS.
 5. **Admin credentials** mặc định `admin`/`admin` — nên đổi password ngay sau khi deploy
 
 ---
@@ -694,11 +699,13 @@ CREATE TABLE learning_stats (
 5. Cấu hình `.env` với credentials MySQL
 6. Truy cập Admin Panel: `http://localhost/hisuesl_backend/admin/`
 7. Đăng nhập: `admin` / `admin`
-8. Cập nhật base URL trong `lib/features/learn/services/api_service.dart` cho đúng IP/domain
+8. Chạy trực tiếp backend trong repo và cấu hình `API_BASE_URL` theo [backend/README.md](backend/README.md); có thể dùng ADB reverse để bỏ phụ thuộc IP Wi-Fi.
 
 ---
 
 ## 15) Ghi chú về test
+
+Kiểm thử backend: `php backend/tests/run.php` (database kiểm thử riêng); kiểm thử hợp đồng Flutter: `flutter test --no-pub test/learn`.
 
 `test/widget_test.dart` hiện mang nội dung "counter smoke test" kiểu template mặc định của Flutter, không phản ánh UI thực tế của app (do `main.dart` không phải counter app). Cần cập nhật test theo component thật của dự án.
 
@@ -756,7 +763,7 @@ lib/features/chatbot/screens/hisubot_screen.dart
 test/widget_test.dart
 ```
 
-### Backend PHP (31 files)
+### Backend PHP (danh sách nền tảng; xem backend/README.md cho các service và script mới)
 
 ```
 backend/index.php
@@ -798,3 +805,8 @@ backend/admin/assets/style.css
 plan/upgrade_backend/stage_final_backend_admin.md
 pubspec.yaml
 ```
+
+
+## Học liệu theo CEFR (2026-11-05)
+
+Đã phân cấp từ vựng theo Oxford 3000/5000 và bổ sung A1–B2 cho 8 chủ đề. API nhận `level`; Flutter đọc cả mã level và nhãn Firestore cũ; tiến độ tách theo chủ đề–level. Xem [luồng triển khai, kiểm thử và chạy thử](backend/CEFR_IMPLEMENTATION.md), [nguồn và nguyên tắc phân cấp](backend/data/README.md).

@@ -1,10 +1,9 @@
 <?php
+require_once __DIR__ . '/../includes/bootstrap.php';
 $pageTitle = 'Topics';
 $currentPage = 'topics';
-$breadcrumb = ['Dashboard' => '/hisuesl_backend/admin/index.php'];
+$breadcrumb = ['Dashboard' => adminUrl('index.php')];
 
-require_once __DIR__ . '/../../config/database.php';
-include __DIR__ . '/../partials/header.php';
 
 // Dem so vocab moi topic
 $topics = $db->query("
@@ -14,6 +13,7 @@ $topics = $db->query("
     GROUP BY t.id
     ORDER BY t.id ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
+include __DIR__ . '/../partials/header.php';
 ?>
 
 <div class="page-header">
@@ -82,8 +82,7 @@ $topics = $db->query("
                             <a href="edit.php?id=<?= $topic['id'] ?>" class="action-btn edit" title="Sua">
                                 <i class="ri-edit-line"></i>
                             </a>
-                            <a href="delete.php?id=<?= $topic['id'] ?>" class="action-btn delete" title="Xoa"
-                               onclick="return confirm('Bạn có chắc muốn xóa topic \"<?= htmlspecialchars(addslashes($topic['title'])) ?>\"?')">
+                            <a href="delete.php?id=<?= $topic['id'] ?>" class="action-btn delete" title="Xóa">
                                 <i class="ri-delete-bin-line"></i>
                             </a>
                         </div>

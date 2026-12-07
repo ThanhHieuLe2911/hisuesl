@@ -1,0 +1,514 @@
+# topic|cefr_level|word|type|meaning|example_sentence
+1|A1|hello|interj|xin chào|Hello, my name is Mai.
+1|A1|name|noun|tên|My name is Linh.
+1|A1|friend|noun|người bạn|This is my friend Tom.
+1|A1|family|noun|gia đình|My family lives in Hue.
+1|A1|country|noun|đất nước|My country is Vietnam.
+1|A1|city|noun|thành phố|This city is very small.
+1|A1|age|noun|tuổi|Please write your age here.
+1|A1|goodbye|interj|tạm biệt|Goodbye, see you on Monday.
+1|A1|welcome|interj|chào mừng|Welcome to our class.
+1|A1|teacher|noun|giáo viên|Our teacher is from Canada.
+1|A1|student|noun|học sinh; sinh viên|I am a student here.
+1|A1|happy|adj|vui vẻ|I am happy to meet you.
+1|A1|sorry|adj|xin lỗi; lấy làm tiếc|I am sorry I am late.
+1|A1|neighbour|noun|hàng xóm|My neighbour is very friendly.
+1|A1|friendly|adj|thân thiện|The people here are friendly.
+1|A1|personal|adj|thuộc cá nhân|Please write your personal information here.
+1|A1|visitor|noun|khách đến thăm|The visitor is from Japan.
+1|A1|partner|noun|người cùng làm một hoạt động|My partner in class is Tom.
+1|A2|guest|noun|khách được mời|Each guest brought a small gift.
+1|A2|invitation|noun|lời mời|I received an invitation to her birthday party.
+1|A2|relationship|noun|mối quan hệ|I have a good relationship with my sister.
+1|A2|polite|adj|lịch sự|It is polite to say thank you.
+1|A2|invite|verb|mời|We want to invite our neighbours to lunch.
+1|A2|background|noun|hoàn cảnh; xuất thân|We talked about our family background after class.
+1|A2|personality|noun|tính cách|She has a friendly personality.
+1|A2|communicate|verb|giao tiếp|We communicate in English at school.
+1|A2|introduction|noun|sự giới thiệu|Please give a short introduction before your talk.
+1|A2|expression|noun|cách diễn đạt|What does this expression mean?
+1|A2|greet|verb|chào hỏi|We greet our teacher every morning.
+1|A2|formal|adj|trang trọng|Please use a formal greeting in your email.
+1|A2|informal|adj|thân mật; không trang trọng|It was an informal meeting with some friends.
+1|A2|marry|verb|kết hôn|They plan to marry next summer.
+1|A2|chat|verb|trò chuyện|We often chat after class.
+1|B1|confident|adj|tự tin|I feel more confident when I introduce myself in English.
+1|B1|impression|noun|ấn tượng|Her friendly introduction made a good impression on the group.
+1|B1|respect|noun|sự tôn trọng|Listening without interrupting shows respect for the speaker.
+1|B1|attitude|noun|thái độ|A positive attitude can make a difficult conversation easier.
+1|B1|familiar|adj|quen thuộc|Her voice sounded familiar although I could not remember her name.
+1|B1|embarrassed|adj|ngượng ngùng|I felt embarrassed because I had forgotten my neighbour's name.
+1|B1|generous|adj|hào phóng|Our generous host offered to pay for everyone's meal.
+1|B1|honest|adj|trung thực|An honest answer is more helpful than a polite lie.
+1|B1|reliable|adj|đáng tin cậy|She is a reliable friend who always keeps her promises.
+1|B1|shy|adj|nhút nhát|I was too shy to join the conversation at first.
+1|B1|grateful|adj|biết ơn|I am grateful for the welcome you gave me yesterday.
+1|B1|host|noun|người chủ nhà đón khách|Our host introduced us to the other guests before dinner.
+1|B1|identity|noun|danh tính; bản sắc|Language is an important part of a person's identity.
+1|B1|native|adj|bản địa; bản ngữ|Talking to a native speaker helped me understand everyday expressions.
+1|B1|pleasant|adj|dễ chịu|We had a pleasant conversation while we waited for the train.
+1|B2|sincere|adj|chân thành|He gave a sincere apology for interrupting the discussion.
+1|B2|approach|verb|tiếp cận ai để nói chuyện|I decided to approach the speaker after her presentation.
+1|B2|acknowledge|verb|ghi nhận; thừa nhận|We should acknowledge everyone's contribution before discussing what went wrong.
+1|B2|interaction|noun|sự tương tác|Regular interaction with international students has changed how I see my own culture.
+1|B2|assumption|noun|giả định|Her assumption that everyone knew each other made the introduction rather confusing.
+1|B2|perspective|noun|góc nhìn|Listening to his experience helped me understand the situation from a different perspective.
+1|B2|appropriate|adj|phù hợp|A joke that works among friends may not be appropriate in a formal introduction.
+1|B2|sensitive|adj|nhạy cảm|Since the subject is sensitive, it would be better to discuss it in private.
+1|B2|establish|verb|thiết lập|It takes time to establish trust when people have very different backgrounds.
+1|B2|clarify|verb|làm rõ|Could you clarify what you meant before we continue the discussion?
+1|B2|diverse|adj|đa dạng|Working with a diverse group can challenge assumptions you have never questioned.
+1|B2|awareness|noun|sự nhận thức|Greater awareness of cultural differences can make an unfamiliar greeting easier to understand.
+1|B2|apology|noun|lời xin lỗi|Her apology acknowledged the inconvenience rather than simply offering an excuse.
+1|B2|gesture|noun|cử chỉ|A friendly gesture may be interpreted differently depending on the cultural context.
+1|B2|reputation|noun|danh tiếng|A reputation for honesty is built through repeated actions rather than a strong first impression.
+2|A1|weather|noun|thời tiết|The weather is nice today.
+2|A1|sun|noun|mặt trời|The sun is very bright.
+2|A1|rain|noun|mưa|There is a lot of rain today.
+2|A1|snow|noun|tuyết|The snow is white.
+2|A1|hot|adj|nóng|It is hot in July.
+2|A1|cold|adj|lạnh|My hands are cold.
+2|A1|warm|adj|ấm áp|It is warm this morning.
+2|A1|cool|adj|mát mẻ|It is cool in the evening.
+2|A1|summer|noun|mùa hè|We swim in the summer.
+2|A1|winter|noun|mùa đông|I wear a coat in winter.
+2|A1|spring|noun|mùa xuân|The flowers are beautiful in spring.
+2|A1|autumn|noun|mùa thu|The leaves are yellow in autumn.
+2|A1|sunny|adj|có nắng|It is sunny at the beach.
+2|A1|ice|noun|băng|There is ice on the lake.
+2|A1|water|noun|nước|The water is cold today.
+2|A2|wind|noun|gió|The wind is cold today.
+2|A2|cloud|noun|đám mây|That cloud is very small.
+2|A2|temperature|noun|nhiệt độ|The temperature was lower yesterday than it is today.
+2|A2|storm|noun|cơn bão|We stayed inside because of the storm.
+2|A2|dry|adj|khô|The ground is dry because it has not rained.
+2|A2|wet|adj|ướt|My shoes are wet after the walk.
+2|A2|degree|noun|độ nhiệt độ|The temperature rose by one degree this morning.
+2|A2|heat|noun|sức nóng|The heat makes me feel tired in the afternoon.
+2|A2|climate|noun|khí hậu|The climate here is warm and wet.
+2|A2|extreme|adj|cực đoan; khắc nghiệt|We stayed inside because of the extreme heat.
+2|A2|season|noun|mùa|The rainy season starts in May.
+2|A2|heavy|adj|nặng; nhiều về lượng|We stayed home because of the heavy rain.
+2|A2|bright|adj|sáng|The sun is bright this morning.
+2|A2|blow|verb|thổi|The wind may blow from the north tonight.
+2|A2|environment|noun|môi trường|We should keep our local environment clean.
+2|B1|flood|noun|lũ lụt|The flood damaged several houses near the river last month.
+2|B1|mild|adj|ôn hòa về thời tiết|The mild weather allowed us to eat outside even in November.
+2|B1|consequence|noun|hệ quả|One consequence of the storm was that many schools had to close.
+2|B1|atmosphere|noun|khí quyển|The atmosphere around the Earth contains the air that we breathe.
+2|B1|renewable|adj|có thể tái tạo|The town plans to use more renewable energy to reduce pollution.
+2|B1|hurricane|noun|bão nhiệt đới mạnh|The hurricane caused damage along the coast last weekend.
+2|B1|frozen|adj|đóng băng|The lake was frozen after several nights of very cold weather.
+2|B1|heating|noun|hệ thống sưởi|We turned on the heating because the temperature had dropped.
+2|B1|heavily|adv|nặng; nhiều về mức độ|It was raining heavily when we left the station.
+2|B1|global|adj|toàn cầu|Scientists study global temperatures to understand how the climate is changing.
+2|B1|warning|noun|lời cảnh báo|The weather warning advised people to avoid driving that evening.
+2|B1|prediction|noun|sự dự đoán|Her prediction of rain was correct, so we were glad we had stayed home.
+2|B1|mud|noun|bùn|Our shoes were covered in mud after walking through the wet field.
+2|B1|soil|noun|đất trồng|The soil becomes very dry when there is no rain for several weeks.
+2|B1|shine|verb|chiếu sáng|The sun began to shine again after the clouds moved away.
+2|B2|forecast|noun|dự báo thời tiết|The forecast says it will rain heavily during the weekend.
+2|B2|shelter|noun|nơi trú ẩn|We found shelter under a bridge when the rain became heavier.
+2|B2|drought|noun|hạn hán|The prolonged drought has forced farmers to change the crops they grow.
+2|B2|emission|noun|khí thải; sự phát thải|Each factory must report any emission that could affect local air quality.
+2|B2|severe|adj|nghiêm trọng; khắc nghiệt|Several coastal villages were evacuated after a severe storm warning was issued.
+2|B2|sustainable|adj|bền vững|A sustainable approach to farming should protect water supplies during dry periods.
+2|B2|adapt|verb|thích nghi|Coastal communities need to adapt as flooding becomes more frequent.
+2|B2|conservation|noun|sự bảo tồn|Water conservation becomes essential when rainfall remains below average for months.
+2|B2|carbon|noun|carbon|Reducing carbon emissions requires changes in how we produce and use energy.
+2|B2|ecosystem|noun|hệ sinh thái|An ecosystem may be affected when rising temperatures change the amount of available water.
+2|B2|fossil|noun|hóa thạch|Each fossil gives researchers evidence about conditions that existed long before modern weather records.
+2|B2|agriculture|noun|nông nghiệp|Agriculture in the region depends on rainfall that has become increasingly difficult to predict.
+2|B2|destruction|noun|sự phá hủy|The destruction caused by the storm showed why stronger flood protection was needed.
+2|B2|dramatically|adv|đáng kể; mạnh mẽ|River levels can rise dramatically when heavy rain falls over a short period.
+2|B2|cope|verb|đương đầu; ứng phó|Small farms may struggle to cope with repeated droughts and unpredictable rainfall.
+3|A1|time|noun|thời gian; giờ|What time is it now?
+3|A1|hour|noun|giờ|The lesson lasts one hour.
+3|A1|minute|noun|phút|Please wait one minute.
+3|A1|day|noun|ngày|Today is a good day.
+3|A1|week|noun|tuần|I work five days a week.
+3|A1|month|noun|tháng|June is my favourite month.
+3|A1|year|noun|năm|My son is one year old.
+3|A1|morning|noun|buổi sáng|I study in the morning.
+3|A1|afternoon|noun|buổi chiều|We play football in the afternoon.
+3|A1|evening|noun|buổi tối|I read in the evening.
+3|A1|today|adv|hôm nay|I am at home today.
+3|A1|tomorrow|adv|ngày mai|We have a test tomorrow.
+3|A1|yesterday|adv|hôm qua|I was at school yesterday.
+3|A1|early|adv|sớm|I get up early every day.
+3|A1|late|adj|muộn|The bus is late again.
+3|A1|midnight|noun|nửa đêm|The shop closes at midnight.
+3|A1|quarter|noun|một phần tư giờ|It is a quarter past nine.
+3|A1|soon|adv|sớm; chẳng bao lâu nữa|The shop closes soon.
+3|A1|still|adv|vẫn còn|She is still at school.
+3|A1|until|prep|cho đến|The shop is open until six.
+3|A1|during|prep|trong suốt một khoảng thời gian|I do not talk during the lesson.
+3|A1|past|adj|đã qua|The past week was very busy.
+3|A2|daily|adj|hằng ngày|Reading is part of my daily routine.
+3|A2|already|adv|đã; rồi|I have already finished my homework.
+3|A2|schedule|noun|lịch trình|My work schedule changes every week.
+3|A2|recently|adv|gần đây|I have recently started a new job.
+3|A2|immediately|adv|ngay lập tức|Please call me immediately after the meeting.
+3|A2|diary|noun|sổ nhật ký; sổ ghi lịch|I wrote the meeting time in my diary.
+3|A2|arrange|verb|sắp xếp|Can we arrange a time to meet tomorrow?
+3|A2|arrangement|noun|sự sắp xếp|We made an arrangement to meet after lunch.
+3|A2|exact|adj|chính xác|Please tell me the exact time of your flight.
+3|A2|finally|adv|cuối cùng|The bus finally arrived at six.
+3|A2|nearly|adv|gần; suýt|It is nearly time for lunch.
+3|A2|wait|noun|sự chờ đợi|The wait at the station was very long.
+3|A2|last|verb|kéo dài|How long does the film last?
+3|A2|since|prep|kể từ|I have lived here since March.
+3|A2|recent|adj|gần đây|The recent changes have made my schedule easier.
+3|B1|appointment|noun|cuộc hẹn|I have an appointment with the dentist on Tuesday.
+3|B1|previously|adv|trước đó|I had previously worked in the evenings, but now I work mornings.
+3|B1|eventually|adv|cuối cùng sau một thời gian|The train eventually arrived after we had waited for an hour.
+3|B1|meanwhile|adv|trong lúc đó|The cake needs another hour in the oven; meanwhile, we can set the table.
+3|B1|rarely|adv|hiếm khi|I rarely arrive late because I always leave home early.
+3|B1|regularly|adv|thường xuyên; đều đặn|We meet regularly to discuss how our projects are progressing.
+3|B1|occasion|noun|dịp|We usually arrange a family meal for a special occasion.
+3|B1|decade|noun|thập kỷ|The town has changed a lot during the past decade.
+3|B1|previous|adj|trước đó|I could not attend the meeting during the previous week.
+3|B1|originally|adv|ban đầu|The course was originally planned for June, but it started in July.
+3|B1|hurry|verb|vội vã|We need to hurry if we want to catch the last bus.
+3|B1|immediate|adj|ngay lập tức|The broken clock needed immediate attention before the event started.
+3|B1|while|noun|một khoảng thời gian|We waited for a while before the speaker arrived.
+3|B1|planning|noun|việc lập kế hoạch|Careful planning helped us finish the work before the weekend.
+3|B1|length|noun|độ dài; thời lượng|The length of the meeting depends on how many questions people ask.
+3|B2|weekly|adj|hằng tuần|Our weekly meeting is on Monday morning.
+3|B2|monthly|adj|hằng tháng|The monthly bus ticket is cheaper for students.
+3|B2|deadline|noun|hạn chót|We need to finish the report before the deadline on Friday.
+3|B2|delay|noun|sự chậm trễ|The delay meant that we missed the beginning of the meeting.
+3|B2|temporary|adj|tạm thời|The change to our opening hours is only temporary.
+3|B2|permanent|adj|lâu dài; vĩnh viễn|She is looking for a permanent job with regular working hours.
+3|B2|duration|noun|khoảng thời gian kéo dài|The duration of the course depends on how many classes you attend.
+3|B2|priority|noun|việc được ưu tiên|Finishing the safety checks must remain our priority even if the opening is delayed.
+3|B2|anticipate|verb|dự đoán; lường trước|We did not anticipate that the approval process would take several extra weeks.
+3|B2|interval|noun|khoảng thời gian giữa hai sự kiện|A short interval between sessions gives participants time to review their notes.
+3|B2|subsequently|adv|sau đó|The meeting was postponed and subsequently cancelled when the speaker became unavailable.
+3|B2|initially|adv|ban đầu|The project initially seemed straightforward, but unexpected delays changed the schedule.
+3|B2|ongoing|adj|đang tiếp diễn|The ongoing investigation has prevented us from setting a final completion date.
+3|B2|efficiently|adv|một cách hiệu quả|By grouping similar tasks, we can use the available time more efficiently.
+3|B2|long-term|adj|dài hạn|Short breaks can improve concentration without harming long-term progress.
+3|B2|short-term|adj|ngắn hạn|The short-term solution saved time but created extra work later in the year.
+4|A1|shop|noun|cửa hàng|The shop is near my house.
+4|A1|buy|verb|mua|I want to buy a new bag.
+4|A1|sell|verb|bán|They sell fruit at this market.
+4|A1|price|noun|giá tiền|What is the price of this shirt?
+4|A1|money|noun|tiền|I need some money for the bus.
+4|A1|bag|noun|túi|This bag is very heavy.
+4|A1|cheap|adj|rẻ|These shoes are cheap.
+4|A1|expensive|adj|đắt|That coat is expensive.
+4|A1|shirt|noun|áo sơ mi|I like the blue shirt.
+4|A1|dress|noun|váy liền|She wants a red dress.
+4|A1|shoe|noun|giày|This shoe is too small.
+4|A1|market|noun|chợ|We go to the market on Sundays.
+4|A1|supermarket|noun|siêu thị|The supermarket opens at eight.
+4|A1|pay|verb|trả tiền|Can I pay by card?
+4|A1|customer|noun|khách hàng|The customer wants a blue shirt.
+4|A1|change|noun|tiền thừa được trả lại|Here is your change.
+4|A1|order|verb|đặt hàng|I want to order a book.
+4|A1|return|verb|trả lại hàng|Can I return this shirt?
+4|A1|cost|verb|có giá|How much does this coat cost?
+4|A1|compare|verb|so sánh|Please compare these two prices.
+4|A1|spend|verb|chi tiêu|I do not want to spend too much money.
+4|A2|size|noun|kích cỡ|What size do you need?
+4|A2|cash|noun|tiền mặt|I paid in cash because I forgot my card.
+4|A2|assistant|noun|nhân viên hỗ trợ bán hàng|The shop assistant helped me choose a jacket.
+4|A2|sale|noun|đợt bán giảm giá|I bought these jeans in the summer sale.
+4|A2|fit|verb|vừa kích cỡ|These trousers fit me better than the black ones.
+4|A2|quality|noun|chất lượng|This coat is expensive, but the quality is good.
+4|A2|available|adj|có sẵn|This book is available in the shop.
+4|A2|item|noun|món hàng|This item is cheaper online.
+4|A2|clothing|noun|quần áo|The shop sells clothing for children.
+4|A2|fashion|noun|thời trang|She likes reading about fashion.
+4|A2|jewellery|noun|đồ trang sức|This shop sells gold jewellery.
+4|A2|advertisement|noun|quảng cáo|I saw an advertisement for this phone yesterday.
+4|A2|save|verb|tiết kiệm|I am trying to save money for a bike.
+4|A2|offer|noun|đề nghị; ưu đãi|The shop has a special offer on winter coats.
+4|A2|amount|noun|số lượng; khoản tiền|Please check the amount on your bill.
+4|B1|receipt|noun|biên lai|Keep the receipt if you want to return the shoes.
+4|B1|queue|noun|hàng người xếp hàng|We waited in a long queue to pay.
+4|B1|discount|noun|khoản giảm giá|The store offers a discount to students who show their cards.
+4|B1|brand|noun|thương hiệu|I chose this brand because my old phone from the same company lasted years.
+4|B1|afford|verb|có đủ tiền mua|I cannot afford a new laptop until I have saved more money.
+4|B1|complaint|noun|lời phàn nàn|She made a complaint after the shop refused to replace the broken lamp.
+4|B1|exchange|verb|đổi hàng|The assistant agreed to exchange the shirt for a larger one.
+4|B1|consumer|noun|người tiêu dùng|A consumer should compare products carefully before spending a lot of money.
+4|B1|goods|noun|hàng hóa|The shop sells goods that are made by local businesses.
+4|B1|payment|noun|việc thanh toán|The company will send your order after it receives your payment.
+4|B1|label|noun|nhãn|Read the label before washing your new jacket.
+4|B1|mall|noun|trung tâm mua sắm|The new mall has several shops that were not available in our town before.
+4|B1|luxury|noun|sự xa xỉ; thứ đắt tiền không thiết yếu|For many students, a new phone is a luxury rather than a necessity.
+4|B1|value|noun|giá trị|The value of a used car depends partly on how well it has been maintained.
+4|B1|package|noun|bưu kiện; gói hàng|The package arrived safely even though the outer box was damaged.
+4|B2|refund|noun|khoản hoàn tiền|I asked for a refund because the headphones stopped working.
+4|B2|delivery|noun|việc giao hàng|The delivery arrived two days later than the shop had promised.
+4|B2|bargain|noun|món hàng mua được với giá hời|The second-hand desk was a bargain because it was almost new.
+4|B2|purchase|noun|việc mua; món hàng đã mua|Before making a major purchase, consider the cost of maintenance as well as the price.
+4|B2|negotiate|verb|thương lượng|We were able to negotiate a lower price because we were buying in bulk.
+4|B2|reasonable|adj|hợp lý|A reasonable price should reflect both the quality of the product and the service provided.
+4|B2|ethical|adj|phù hợp đạo đức|Some shoppers are willing to pay more for products made under ethical working conditions.
+4|B2|affordable|adj|có giá phải chăng|An affordable product should be judged by its running costs as well as its initial price.
+4|B2|budget|noun|ngân sách|Setting a realistic budget makes it easier to avoid spending money on unnecessary items.
+4|B2|deposit|noun|khoản tiền đặt cọc|The deposit will be returned provided that the rented equipment is in good condition.
+4|B2|bid|noun|giá trả tại cuộc đấu giá|Her bid was accepted after the other buyers decided that the price was too high.
+4|B2|auction|noun|cuộc đấu giá|At the auction, buyers competed for furniture that had belonged to a famous artist.
+4|B2|consumption|noun|sự tiêu thụ|Reducing unnecessary consumption can save money while also cutting household waste.
+4|B2|counter|noun|quầy giao dịch; quầy hàng|Customers were directed to a separate counter where faulty products could be returned.
+4|B2|convenience|noun|sự tiện lợi|The convenience of online shopping has to be weighed against possible delivery delays.
+5|A1|sport|noun|thể thao|My favourite sport is football.
+5|A1|football|noun|bóng đá|We play football after school.
+5|A1|tennis|noun|quần vợt|My sister likes tennis.
+5|A1|ball|noun|quả bóng|The ball is under the chair.
+5|A1|team|noun|đội|Our team has eleven players.
+5|A1|run|verb|chạy|I run in the park every morning.
+5|A1|swim|verb|bơi|Can you swim in this pool?
+5|A1|walk|verb|đi bộ|We walk to school together.
+5|A1|game|noun|trò chơi; trận đấu|The game starts at three.
+5|A1|play|verb|chơi|I play basketball with my friends.
+5|A1|win|verb|thắng|We want to win this game.
+5|A1|player|noun|người chơi; cầu thủ|That player is very fast.
+5|A1|bike|noun|xe đạp|I ride my bike on Sundays.
+5|A1|exercise|noun|bài tập thể chất|This English exercise is easy.
+5|A1|swimming|noun|môn bơi lội|I go swimming on Saturdays.
+5|A1|match|noun|trận đấu|The match starts at three.
+5|A1|practice|noun|việc luyện tập|Football practice is on Monday.
+5|A1|join|verb|tham gia|Can I join your team?
+5|A1|healthy|adj|khỏe mạnh|I eat fruit to stay healthy.
+5|A2|race|noun|cuộc đua|She finished second in the school race.
+5|A2|competition|noun|cuộc thi|Our school is entering a swimming competition next month.
+5|A2|training|noun|việc tập luyện|Football training starts at four on Wednesdays.
+5|A2|fan|noun|người hâm mộ|He is a big fan of the local football team.
+5|A2|throw|verb|ném|Can you throw the ball to your partner?
+5|A2|catch|verb|bắt lấy|Try to catch the ball with both hands.
+5|A2|fit|adj|khỏe và có thể lực tốt|My grandfather is fit because he walks every day.
+5|A2|winner|noun|người chiến thắng|The winner received a small gold cup.
+5|A2|athlete|noun|vận động viên|The athlete runs every morning.
+5|A2|coach|noun|huấn luyện viên|Our coach showed us a new exercise.
+5|A2|equipment|noun|thiết bị; dụng cụ|You need the right equipment for this sport.
+5|A2|injury|noun|chấn thương|She cannot play because of a leg injury.
+5|A2|score|verb|ghi bàn; ghi điểm|We need to score one more goal.
+5|A2|strategy|noun|chiến lược|Our team needs a new strategy for the next game.
+5|A2|goal|noun|bàn thắng; mục tiêu|Our team scored a goal in the first minute.
+5|B1|kick|verb|đá|Please do not kick the ball inside the house.
+5|B1|stadium|noun|sân vận động|The stadium was almost full by the time we arrived.
+5|B1|muscle|noun|cơ bắp|I hurt a muscle in my leg while I was running.
+5|B1|performance|noun|thành tích; phong độ|Her performance improved after she started training more regularly.
+5|B1|competitive|adj|có tính cạnh tranh|He is competitive, but he respects the other players.
+5|B1|achievement|noun|thành tựu|Finishing the race was a great achievement after months of training.
+5|B1|fitness|noun|thể lực|Regular walking can improve your fitness even if you do not enjoy competitive sport.
+5|B1|strength|noun|sức mạnh|This exercise helps you build the strength needed for climbing.
+5|B1|injured|adj|bị chấn thương|The injured player left the field so that a doctor could examine him.
+5|B1|talent|noun|tài năng|She showed a talent for swimming when she was still very young.
+5|B1|supporter|noun|người cổ vũ|A supporter shouted encouragement as the team came onto the field.
+5|B1|participate|verb|tham gia|You can participate in the event even if you have never run a race before.
+5|B1|racing|noun|môn đua|He became interested in racing after watching a cycling event in his town.
+5|B1|net|noun|lưới|The ball hit the net before it reached the other side of the court.
+5|B1|technique|noun|kỹ thuật|The instructor showed us a technique that made swimming less tiring.
+5|B2|defeat|verb|đánh bại|Our team hopes to defeat the champions in the final match.
+5|B2|opponent|noun|đối thủ|My opponent was faster than me, but I had more experience.
+5|B2|referee|noun|trọng tài|The referee stopped the match when a player fell over.
+5|B2|tournament|noun|giải đấu|Several schools will take part in the tournament next weekend.
+5|B2|championship|noun|giải vô địch|She won the regional championship after months of regular practice.
+5|B2|recover|verb|hồi phục|The doctor said he would recover if he rested for a week.
+5|B2|discipline|noun|tính kỷ luật|The discipline developed through sport can also help students manage their studies.
+5|B2|consistent|adj|ổn định; nhất quán|Consistent effort is often more valuable than occasional periods of intense training.
+5|B2|motivation|noun|động lực|Her motivation declined when progress slowed, despite the effort she was making.
+5|B2|determination|noun|sự quyết tâm|His determination helped him return to competition after a difficult period of recovery.
+5|B2|assess|verb|đánh giá|A qualified trainer should assess your fitness before recommending an intensive programme.
+5|B2|nutrition|noun|dinh dưỡng|Good nutrition supports recovery, particularly when an athlete is training several times a week.
+5|B2|overcome|verb|vượt qua|She managed to overcome her fear of failure by setting realistic goals.
+5|B2|league|noun|liên đoàn; hạng thi đấu|The team earned a place in a higher league after improving its results throughout the season.
+5|B2|participation|noun|sự tham gia|The club encourages participation by providing activities for people with different levels of fitness.
+6|A1|job|noun|công việc|I have a new job.
+6|A1|work|verb|làm việc|I work in a small shop.
+6|A1|office|noun|văn phòng|Our office is on this street.
+6|A1|doctor|noun|bác sĩ|My mother is a doctor.
+6|A1|nurse|noun|điều dưỡng|The nurse works at night.
+6|A1|driver|noun|tài xế|The driver is very friendly.
+6|A1|farmer|noun|nông dân|The farmer has ten cows.
+6|A1|worker|noun|người lao động|This worker starts at seven.
+6|A1|company|noun|công ty|My company makes bags.
+6|A1|busy|adj|bận rộn|I am busy this morning.
+6|A1|help|verb|giúp đỡ|Can you help me with this box?
+6|A1|desk|noun|bàn làm việc|My computer is on the desk.
+6|A1|email|noun|thư điện tử|Please send me an email.
+6|A1|meeting|noun|cuộc họp|The meeting starts at ten.
+6|A1|interview|noun|cuộc phỏng vấn|I have a job interview tomorrow.
+6|A1|project|noun|dự án|We have a new project at school.
+6|A1|career|noun|sự nghiệp|I want a career in music.
+6|A2|manager|noun|người quản lý|The manager is in the office.
+6|A2|boss|noun|sếp|My boss asked me to come in early today.
+6|A2|salary|noun|tiền lương|She earns a higher salary in her new job.
+6|A2|experience|noun|kinh nghiệm|I have two years of experience in a shop.
+6|A2|task|noun|nhiệm vụ|My first task is to answer the emails.
+6|A2|earn|verb|kiếm được tiền|How much do you earn each month?
+6|A2|apply|verb|nộp đơn xin việc|I want to apply for a job in this hotel.
+6|A2|colleague|noun|đồng nghiệp|My colleague helps me when I have a problem.
+6|A2|employee|noun|người lao động được thuê|Each employee has a key to the office.
+6|A2|employer|noun|người sử dụng lao động|My employer pays me at the end of the month.
+6|A2|attend|verb|tham dự|Can you attend the meeting on Monday?
+6|A2|professional|adj|chuyên nghiệp|He is a professional football player.
+6|A2|employ|verb|thuê làm việc|The new shop will employ ten people.
+6|A2|conference|noun|hội nghị|My manager is at a conference this week.
+6|A2|department|noun|phòng ban|She works in the sales department.
+6|B1|staff|noun|nhân viên nói chung|The staff at this hotel are very helpful.
+6|B1|responsibility|noun|trách nhiệm|Checking the orders is my responsibility when the manager is away.
+6|B1|qualification|noun|bằng cấp; chuyên môn|You need a teaching qualification to apply for this position.
+6|B1|retire|verb|nghỉ hưu|My uncle plans to retire when he has saved enough money.
+6|B1|shift|noun|ca làm việc|I swapped my evening shift so that I could attend the course.
+6|B1|profession|noun|nghề nghiệp|Teaching is a profession that I want to learn more about.
+6|B1|candidate|noun|ứng viên|The candidate explained why her experience was suitable for the job.
+6|B1|management|noun|sự quản lý; ban quản lý|The management decided to ask staff for ideas before changing the schedule.
+6|B1|employment|noun|việc làm|The new factory will create employment for people in the area.
+6|B1|unemployment|noun|tình trạng thất nghiệp|Unemployment increased after several local businesses closed.
+6|B1|hire|verb|thuê người làm việc|The company plans to hire another assistant if sales continue to grow.
+6|B1|qualified|adj|có đủ bằng cấp hoặc chuyên môn|You must be qualified to operate this equipment safely.
+6|B1|presentation|noun|bài thuyết trình|I practised my presentation with a colleague before the meeting.
+6|B1|profit|noun|lợi nhuận|The business made a small profit during its first year.
+6|B1|production|noun|sự sản xuất|The manager stopped production while the machines were being repaired.
+6|B1|technical|adj|thuộc kỹ thuật|We asked a colleague with technical knowledge to explain the problem.
+6|B2|full-time|adj|toàn thời gian|She is looking for a full-time job near home.
+6|B2|part-time|adj|bán thời gian|I have a part-time job at the weekend.
+6|B2|contract|noun|hợp đồng|Read the contract carefully before you agree to start the job.
+6|B2|promotion|noun|sự thăng chức|She received a promotion after successfully leading the team for a year.
+6|B2|recruit|verb|tuyển dụng|The company plans to recruit people whose skills complement those of the existing team.
+6|B2|resign|verb|từ chức; nghỉ việc|She decided to resign after attempts to improve her working conditions had failed.
+6|B2|applicant|noun|ứng viên nộp đơn|Each applicant will be assessed against the same criteria to ensure a fair selection process.
+6|B2|initiative|noun|sự chủ động|Her manager valued the initiative she showed when an unexpected problem interrupted production.
+6|B2|flexible|adj|linh hoạt|A flexible schedule can benefit employees as long as essential tasks are still completed.
+6|B2|leadership|noun|khả năng lãnh đạo|Effective leadership includes admitting when a decision needs to be reconsidered.
+6|B2|consultant|noun|chuyên gia tư vấn|The consultant recommended changes after interviewing staff from several departments.
+6|B2|occupation|noun|nghề nghiệp|An occupation that suits your interests may still require skills you have yet to develop.
+6|B2|agenda|noun|chương trình nghị sự|The agenda was circulated in advance so that everyone could prepare useful suggestions.
+6|B2|assign|verb|phân công|The manager will assign each task according to the experience of the team members.
+6|B2|accomplish|verb|hoàn thành; đạt được|The team was able to accomplish more once responsibilities had been clearly defined.
+7|A1|breakfast|noun|bữa sáng|I have breakfast at seven.
+7|A1|lunch|noun|bữa trưa|We eat lunch at school.
+7|A1|dinner|noun|bữa tối|My father cooks dinner.
+7|A1|bed|noun|giường|The cat is on my bed.
+7|A1|sleep|verb|ngủ|I sleep eight hours a night.
+7|A1|eat|verb|ăn|We eat fruit every day.
+7|A1|drink|verb|uống|I drink water after lunch.
+7|A1|cook|verb|nấu ăn|I cook rice for dinner.
+7|A1|wash|verb|rửa; giặt|Please wash your hands.
+7|A1|clean|verb|làm sạch|I clean my room on Saturdays.
+7|A1|read|verb|đọc|I read a book before bed.
+7|A1|routine|noun|thói quen sinh hoạt|This is my morning routine.
+7|A1|relax|verb|thư giãn|I relax at home after work.
+7|A1|prepare|verb|chuẩn bị|I prepare dinner at six.
+7|A1|shopping|noun|việc mua sắm|I go shopping on Saturdays.
+7|A2|brush|verb|chải; đánh răng|You should brush your teeth before going to bed.
+7|A2|feed|verb|cho ăn|Please feed the cat before you leave.
+7|A2|habit|noun|thói quen|Reading before bed is a good habit.
+7|A2|tidy|verb|dọn dẹp ngăn nắp|I need to tidy my desk before I start studying.
+7|A2|rest|noun|sự nghỉ ngơi|You should have a rest after your long journey.
+7|A2|organise|verb|sắp xếp; tổ chức|I need to organise my work for tomorrow.
+7|A2|manage|verb|xoay xở; quản lý|Can you manage your time well?
+7|A2|lifestyle|noun|lối sống|I want a healthier lifestyle with more time outside.
+7|A2|asleep|adj|đang ngủ|The children were asleep when I got home.
+7|A2|boil|verb|đun sôi|Please boil some water for tea.
+7|A2|borrow|verb|mượn|Can I borrow your bag for the afternoon?
+7|A2|lend|verb|cho mượn|I can lend you my bike tomorrow.
+7|A2|repair|verb|sửa chữa|I need to repair my bike this weekend.
+7|A2|empty|adj|trống; không có gì|The fridge is empty, so we need to go shopping.
+7|A2|bin|noun|thùng rác|Please put this paper in the bin.
+7|B1|leisure|noun|thời gian nghỉ ngơi giải trí|Having enough leisure time helps me feel less stressed during the week.
+7|B1|balance|noun|sự cân bằng|I am trying to find a better balance between study and free time.
+7|B1|remind|verb|nhắc nhở|Could you remind me to buy some milk on the way home?
+7|B1|mess|noun|sự bừa bộn|The kitchen was a mess after we had finished cooking for the party.
+7|B1|iron|verb|ủi quần áo|I usually iron my shirts on Sunday so they are ready for work.
+7|B1|fry|verb|chiên; rán|You can fry the vegetables in a little oil before adding the rice.
+7|B1|sensible|adj|hợp lý; biết suy xét|Going to bed earlier was a sensible choice before an important morning meeting.
+7|B1|mental|adj|thuộc tinh thần|A short walk gives me a mental break when I have been studying for hours.
+7|B1|mood|noun|tâm trạng|Listening to music often improves my mood after a difficult day.
+7|B1|pressure|noun|áp lực|I feel less pressure when I divide a large task into smaller steps.
+7|B1|waste|verb|lãng phí|I try not to waste food by planning what I will cook each week.
+7|B1|organised|adj|ngăn nắp; có tổ chức|Being organised makes it easier to find time for both work and hobbies.
+7|B1|relaxed|adj|thư thái|I feel more relaxed when I have prepared everything for the next day.
+7|B1|regularly|adv|đều đặn|I try to exercise regularly even when my working week is busy.
+7|B1|relaxing|adj|giúp thư giãn|A relaxing walk after dinner helps me forget the stress of the day.
+7|B2|sweep|verb|quét|We have to sweep the kitchen floor after preparing the vegetables.
+7|B2|maintain|verb|duy trì|It can be difficult to maintain a healthy routine when your working hours change frequently.
+7|B2|consistent|adj|đều đặn; nhất quán|Small but consistent changes are often easier to maintain than a completely new routine.
+7|B2|commitment|noun|cam kết; việc phải thực hiện|A weekly commitment to volunteering encourages me to organise the rest of my time carefully.
+7|B2|well-being|noun|sức khỏe và sự an lành|Regular breaks can support well-being, especially when work involves long periods of concentration.
+7|B2|efficient|adj|hiệu quả|Planning meals in advance is an efficient way to reduce both shopping time and food waste.
+7|B2|adjust|verb|điều chỉnh|You may need to adjust your routine if the amount of work becomes difficult to manage.
+7|B2|tendency|noun|khuynh hướng|My tendency to postpone difficult tasks often leaves me with less time than I expected.
+7|B2|household|noun|hộ gia đình|Each household can reduce waste by planning meals and repairing items when possible.
+7|B2|beneficial|adj|có lợi|A short period away from screens can be beneficial when concentration begins to decline.
+7|B2|adequate|adj|đầy đủ|Without adequate rest, even simple daily tasks can become difficult to complete.
+7|B2|concentration|noun|sự tập trung|My concentration improved once I stopped checking messages while working.
+7|B2|conscious|adj|có ý thức; có chủ đích|I made a conscious effort to leave work on time instead of extending the day unnecessarily.
+7|B2|gradually|adv|dần dần|Changing your bedtime gradually may be easier than suddenly adopting a completely different routine.
+7|B2|capacity|noun|khả năng; sức chứa|Learning to recognise your capacity for work helps you avoid making unrealistic commitments.
+8|A1|school|noun|trường học|My school is near the park.
+8|A1|class|noun|lớp học|Our class starts at eight.
+8|A1|book|noun|quyển sách|This book is about animals.
+8|A1|pen|noun|bút mực|I need a blue pen.
+8|A1|pencil|noun|bút chì|My pencil is on the desk.
+8|A1|lesson|noun|bài học; buổi học|The English lesson is fun.
+8|A1|homework|noun|bài tập về nhà|I do my homework after dinner.
+8|A1|question|noun|câu hỏi|Please read the question again.
+8|A1|answer|noun|câu trả lời|Write your answer here.
+8|A1|learn|verb|học|I learn English every day.
+8|A1|study|verb|học; nghiên cứu|We study in the library.
+8|A1|write|verb|viết|Please write your name.
+8|A1|listen|verb|lắng nghe|Please listen to the teacher.
+8|A1|library|noun|thư viện|The library has many books.
+8|A1|exam|noun|kỳ thi|Our exam is on Friday.
+8|A1|subject|noun|môn học|English is my favourite subject.
+8|A1|mistake|noun|lỗi sai|There is a mistake in this answer.
+8|A1|improve|verb|cải thiện|I want to improve my English.
+8|A1|dictionary|noun|từ điển|This is my English dictionary.
+8|A1|exercise|noun|bài tập học tập|This English exercise is easy.
+8|A1|practise|verb|luyện tập|I practise English every day.
+8|A1|course|noun|khóa học|I am on an English course.
+8|A1|notes|noun|ghi chép|Please read your notes again.
+8|A1|explain|verb|giải thích|Can you explain this word?
+8|A2|uniform|noun|đồng phục|We have to wear a uniform at school.
+8|A2|mark|noun|điểm số|I got a good mark in my English test.
+8|A2|pass|verb|thi đỗ|You need to study regularly to pass the exam.
+8|A2|fail|verb|thi trượt|I do not want to fail the driving test again.
+8|A2|knowledge|noun|kiến thức|Reading helps me improve my knowledge of history.
+8|A2|lecture|noun|bài giảng ở đại học|We have a history lecture on Monday.
+8|A2|research|noun|nghiên cứu|She does research into how children learn.
+8|A2|essay|noun|bài luận|I have to write an essay about my town.
+8|A2|progress|noun|sự tiến bộ|I am making good progress in English.
+8|A2|evidence|noun|bằng chứng|There is no evidence that he took the book.
+8|A2|independent|adj|độc lập; tự chủ|She is independent and likes doing things herself.
+8|A2|education|noun|giáo dục|Education is important for every child.
+8|A2|experiment|noun|thí nghiệm|We did a simple experiment in science class.
+8|A2|instruction|noun|chỉ dẫn|Read each instruction before you start the exercise.
+8|A2|explanation|noun|sự giải thích|The teacher gave a clear explanation of the answer.
+8|B1|assignment|noun|bài tập được giao|We have to hand in the assignment before the end of the week.
+8|B1|graduate|verb|tốt nghiệp|She hopes to graduate next year and then look for a teaching job.
+8|B1|revise|verb|ôn tập|We formed a small group to revise for the final exam together.
+8|B1|academic|adj|thuộc học thuật|You need good academic results to apply for this university course.
+8|B1|analyse|verb|phân tích|We need to analyse the results before we write our report.
+8|B1|reference|noun|nguồn tài liệu được trích dẫn|The book is a useful reference for students who need to check grammar rules.
+8|B1|grade|noun|điểm; xếp loại|Her final grade improved after she started reviewing her mistakes regularly.
+8|B1|summary|noun|bản tóm tắt|Write a short summary after you have read the whole article.
+8|B1|theory|noun|lý thuyết|The course combines theory with practical activities in the laboratory.
+8|B1|laboratory|noun|phòng thí nghiệm|Students must follow the safety instructions when they work in the laboratory.
+8|B1|literature|noun|văn học|Studying literature has helped me understand different ways of expressing ideas.
+8|B1|quotation|noun|đoạn trích dẫn|Each quotation in your essay should be clearly linked to the point you are making.
+8|B1|scientific|adj|thuộc khoa học|A scientific report should describe the method used to collect the results.
+8|B1|secondary|adj|thuộc bậc trung học|My sister started secondary school when she was eleven years old.
+8|B1|primary|adj|thuộc bậc tiểu học|Children learn basic reading and writing skills at primary school.
+8|B2|scholarship|noun|học bổng|He received a scholarship that covered part of his university fees.
+8|B2|textbook|noun|sách giáo khoa|The textbook includes examples that help explain the grammar rules.
+8|B2|assessment|noun|sự đánh giá|Continuous assessment can show progress that a single examination might fail to capture.
+8|B2|curriculum|noun|chương trình học|The curriculum should give students opportunities to apply theory to practical problems.
+8|B2|critical|adj|có tính phân tích và đánh giá|A critical reader considers the evidence instead of accepting every claim in a text.
+8|B2|evaluate|verb|đánh giá dựa trên tiêu chí|Students are expected to evaluate the reliability of each source before using it.
+8|B2|feedback|noun|phản hồi|Useful feedback explains why an answer is weak and suggests how it could be improved.
+8|B2|seminar|noun|buổi chuyên đề|During the seminar, students were expected to question the assumptions behind the proposed solution.
+8|B2|scholar|noun|học giả|The scholar compared several sources before offering an interpretation of the historical event.
+8|B2|accuracy|noun|độ chính xác|The accuracy of the results depends on how carefully the data has been collected.
+8|B2|hypothesis|noun|giả thuyết|A hypothesis should be tested against evidence rather than accepted because it sounds convincing.
+8|B2|criterion|noun|tiêu chí|Each criterion used in the assessment should be explained before students begin the task.
+8|B2|comprehensive|adj|toàn diện|A comprehensive review considers evidence that challenges the argument as well as evidence that supports it.
+8|B2|compulsory|adj|bắt buộc|The course is compulsory because all students need the skills it is designed to develop.
+8|B2|outcome|noun|kết quả|The outcome of the study should be interpreted in the light of its limitations.

@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/../includes/auth_check.php'; ?>
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -5,19 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle ?? 'HisuESL Admin') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
-    <link rel="stylesheet" href="/hisuesl_backend/admin/assets/style.css">
+    <link rel="stylesheet" href="<?= htmlspecialchars(adminUrl('assets/style.css')) ?>">
 </head>
 <body>
     <div class="admin-layout">
         <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-if (!isset($_SESSION['admin_id'])) {
-    header('Location: /hisuesl_backend/admin/login.php');
-    exit;
-}
-
 // Flash messages
 $flashSuccess = $_SESSION['flash_success'] ?? null;
 $flashError = $_SESSION['flash_error'] ?? null;
@@ -46,7 +39,7 @@ unset($_SESSION['flash_success'], $_SESSION['flash_error']);
                         <i class="ri-user-settings-line"></i>
                         <span><?= htmlspecialchars($_SESSION['admin_username'] ?? 'Admin') ?></span>
                     </div>
-                    <a href="logout.php" class="btn-logout" title="Đăng xuất">
+                    <a href="<?= htmlspecialchars(adminUrl('logout.php')) ?>" class="btn-logout" title="Đăng xuất">
                         <i class="ri-logout-box-r-line"></i>
                         <span>Đăng xuất</span>
                     </a>

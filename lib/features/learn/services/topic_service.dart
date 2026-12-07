@@ -1,53 +1,61 @@
+import '../../../core/models/cefr_level.dart';
 import '../models/topic_model.dart';
 import '../models/vocab_model.dart';
-import '../data/mock_data.dart';
 import 'api_service.dart';
 
 class TopicService {
-  Future<List<TopicModel>> getTopics() async {
-    final result = await ApiService.get('topics');
-
-    if (result['success'] == true && result['isList'] == true) {
-      final List<dynamic> topicsData = result['data'];
-      final List<TopicModel> topics = [];
-
-      for (final topicJson in topicsData) {
-        final topicId = topicJson['id'] as int? ?? 0;
-        final vocabsResult = await ApiService.get('vocabularies?unit_id=$topicId');
-
-        List<VocabModel> vocabs = [];
-        if (vocabsResult['success'] == true && vocabsResult['isList'] == true) {
-          vocabs = (vocabsResult['data'] as List)
-              .map((v) => VocabModel.fromJson(v as Map<String, dynamic>))
-              .toList();
-        }
-
-        topics.add(TopicModel.fromJson(topicJson as Map<String, dynamic>, vocabs));
-      }
-
-      return topics;
+  Future<List<VocabModel>> _getVocabs(int id, String? level) async {
+    final result = await ApiService.get(
+        'vocabularies?unit_id=$id${level == null ? "" : "&level=$level"}');
+    if (result['success'] != true || result['isList'] != true) {
+      throw Exception('Không tải được từ vựng: ${result['error']}');
     }
-
-    return mockTopics;
+    return (result['data'] as List)
+        .map((v) => VocabModel.fromJson(v as Map<String, dynamic>))
+        .toList();
   }
 
-  Future<TopicModel?> getTopicById(int id) async {
-    final result = await ApiService.get('topics?id=$id');
+  Future<List<TopicModel>> getTopics(
+          {required String level, bool withVocabulary = true}) =>
+      _topics(CefrLevel.require(level), withVocabulary);
 
-    if (result['success'] == true && result['isList'] == false) {
-      final topicJson = result['data'] as Map<String, dynamic>;
-      final vocabsResult = await ApiService.get('vocabularies?unit_id=$id');
+  Future<List<TopicModel>> getAllTopics() => _topics(null, true);
 
-      List<VocabModel> vocabs = [];
-      if (vocabsResult['success'] == true && vocabsResult['isList'] == true) {
-        vocabs = (vocabsResult['data'] as List)
-            .map((v) => VocabModel.fromJson(v as Map<String, dynamic>))
-            .toList();
-      }
-
-      return TopicModel.fromJson(topicJson, vocabs);
+  Future<List<TopicModel>> _topics(String? level, bool withVocabulary) async {
+    final result =
+        await ApiService.get('topics${level == null ? "" : "?level=$level"}');
+    if (result['success'] != true || result['isList'] != true) {
+      throw Exception('Không tải được chủ đề: ${result['error']}');
     }
+    return Future.wait((result['data'] as List).map((item) async {
+      final json = item as Map<String, dynamic>;
+      final id = int.parse(json['id'].toString());
+      if (level != null && json['cefr_level'] != level) {
+        throw const FormatException('Backend chưa hỗ trợ lọc trình độ.');
+      }
+      final vocabs =
+          withVocabulary ? await _getVocabs(id, level) : <VocabModel>[];
+      if (level != null && vocabs.any((v) => v.cefrLevel != level)) {
+        throw const FormatException('Từ vựng trả về sai trình độ.');
+      }
+      return TopicModel.fromJson(json, vocabs);
+    }));
+  }
 
-    return mockTopics.firstWhere((t) => t.id == id, orElse: () => mockTopics.first);
+  Future<TopicModel?> getTopicById(int id, {required String level}) async {
+    level = CefrLevel.require(level);
+    final result = await ApiService.get('topics?id=$id&level=$level');
+    if (result['success'] != true || result['isList'] != false) {
+      if (result['error'] == 'HTTP 404') return null;
+      throw Exception('Không tải được chủ đề: ${result['error']}');
+    }
+    final json = result['data'] as Map<String, dynamic>;
+    final vocabs = await _getVocabs(id, level);
+    if (int.tryParse('${json['id']}') != id ||
+        json['cefr_level'] != level ||
+        vocabs.any((v) => v.cefrLevel != level)) {
+      throw const FormatException('Học liệu trả về sai chủ đề hoặc trình độ.');
+    }
+    return TopicModel.fromJson(json, vocabs);
   }
 }

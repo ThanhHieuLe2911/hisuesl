@@ -1,200 +1,51 @@
 <?php
+require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../services/ContentCsv.php';
 $pageTitle = 'Import CSV';
 $currentPage = 'import';
-$breadcrumb = ['Dashboard' => '/hisuesl_backend/admin/index.php'];
-
-require_once __DIR__ . '/../config/database.php';
-include __DIR__ . '/partials/header.php';
-
+$breadcrumb = ['Dashboard' => adminUrl('index.php')];
 $errors = [];
 $success = false;
 $preview = null;
 $importResult = null;
-$dataType = $_GET['type'] ?? ($_POST['data_type'] ?? '');
-$step = $_POST['step'] ?? 'upload';
-$csvContentForForm = '';
-
-// --- Handle File Upload ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'upload') {
-    $dataType = trim($_POST['data_type'] ?? '');
-
-    if (empty($dataType)) {
-        $errors[] = 'Vui lòng chọn loại dữ liệu.';
-    }
-
-    if (!isset($_FILES['csv_file']) || $_FILES['csv_file']['error'] !== UPLOAD_ERR_OK) {
-        $errors[] = 'Vui lòng upload file CSV hợp lệ.';
-    } else {
-        $file = $_FILES['csv_file'];
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-
-        if ($ext !== 'csv' && $ext !== 'txt') {
-            $errors[] = 'Chỉ chấp nhận file .csv hoặc .txt.';
-        }
-
-        if ($file['size'] > 5 * 1024 * 1024) {
-            $errors[] = 'File quá lớn (giới hạn 5MB).';
-        }
-    }
-
-    if (empty($errors)) {
-        $content = file_get_contents($file['tmp_name']);
-        if ($content === false) {
-            $errors[] = 'Không thể đọc file.';
+$dataType = is_string($_POST['data_type'] ?? null) ? $_POST['data_type'] : '';
+$step = is_string($_POST['step'] ?? null) ? $_POST['step'] : 'upload';
+$importToken = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        if ($step === 'upload') {
+            $file = $_FILES['csv_file'] ?? null;
+            if (!$file || $file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) throw new InvalidArgumentException('Vui lòng upload file CSV hợp lệ.');
+            if (!in_array(strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)), ['csv', 'txt'], true)) throw new InvalidArgumentException('Chỉ chấp nhận file CSV hoặc TXT.');
+            if ($file['size'] > 5 * 1024 * 1024) throw new InvalidArgumentException('File vượt quá 5MB.');
+            $csv = file_get_contents($file['tmp_name']);
+            if ($csv === false) throw new InvalidArgumentException('Không đọc được file CSV.');
+            $records = ContentCsv::parse($csv, $dataType);
+            $importToken = bin2hex(random_bytes(16));
+            // Keep the original upload on the server; confirmation cannot replace its contents.
+            $_SESSION['pending_import'] = ['token' => $importToken, 'csv' => $csv, 'type' => $dataType, 'expires' => time() + 1800];
+            $preview = ['section' => $dataType, 'headers' => ContentCsv::COLUMNS[$dataType],
+                'rows' => array_map('array_values', array_slice($records, 0, 10)),
+                'filename' => $file['name'], 'total_lines' => count($records)];
+            $step = 'preview';
+        } elseif ($step === 'preview') {
+            $pending = $_SESSION['pending_import'] ?? null;
+            $token = $_POST['import_token'] ?? '';
+            if (!$pending || !is_string($token) || !hash_equals($pending['token'], $token) || $pending['expires'] < time()) throw new InvalidArgumentException('Bản xem trước đã hết hạn. Hãy upload lại file.');
+            $dataType = $pending['type'];
+            $importResult = ContentCsv::import($db, $dataType, ContentCsv::parse($pending['csv'], $dataType));
+            unset($_SESSION['pending_import']);
+            $success = true;
+            $step = 'done';
         } else {
-            // Remove BOM
-            if (substr($content, 0, 3) === "\xEF\xBB\xBF") {
-                $content = substr($content, 3);
-            }
-
-            $lines = explode("\n", $content);
-            $headerLine = trim($lines[0] ?? '');
-            $headerLine = ltrim($headerLine, "\xEF\xBB\xBF");
-
-            $section = null;
-            if (stripos($headerLine, '=== TOPICS') !== false) {
-                $section = 'topics';
-            } elseif (stripos($headerLine, '=== VOCABULARIES') !== false) {
-                $section = 'vocabularies';
-            } elseif (stripos($headerLine, '=== QUESTIONS') !== false) {
-                $section = 'questions';
-            } elseif (stripos($headerLine, 'id,title') !== false) {
-                $section = $dataType;
-            }
-
-            if (!$section) {
-                $errors[] = 'Không nhận diện được cấu trúc file CSV. Đảm bảo format đúng.';
-            } else {
-                $rows = [];
-                $headerParsed = false;
-                $headers = [];
-                $lineIdx = 0;
-
-                foreach ($lines as $line) {
-                    $line = trim($line);
-                    $lineIdx++;
-                    if ($lineIdx === 1) continue;
-                    if ($lineIdx === 2 && !$headerParsed) {
-                        $headers = str_getcsv($line);
-                        $headerParsed = true;
-                        continue;
-                    }
-                    if (empty($line)) continue;
-                    if (preg_match('/^=== [A-Z]+ ===$/', $line)) continue;
-
-                    $cols = str_getcsv($line);
-                    if (count($cols) >= 2) {
-                        $rows[] = $cols;
-                        if (count($rows) >= 10) break;
-                    }
-                }
-
-                // Store CSV content for hidden field (trim all lines)
-                $allLines = explode("\n", $content);
-                $trimmedLines = [];
-                foreach ($allLines as $l) {
-                    $trimmedLines[] = trim($l);
-                }
-                $csvContentForForm = implode("\n", $trimmedLines);
-
-                $preview = [
-                    'section' => $section,
-                    'headers' => $headers,
-                    'rows' => $rows,
-                    'filename' => $file['name'],
-                    'filesize' => $file['size'],
-                    'total_lines' => count($lines)
-                ];
-                $step = 'preview';
-            }
+            throw new InvalidArgumentException('Bước import không hợp lệ.');
         }
+    } catch (InvalidArgumentException | PDOException $e) {
+        $errors[] = adminError($e);
+        $step = 'upload';
     }
 }
-
-// --- Handle Confirm Import ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'preview') {
-    $dataType = trim($_POST['data_type'] ?? '');
-    $rawCsv = $_POST['csv_content'] ?? '';
-
-    if (empty($dataType) || empty($rawCsv)) {
-        $errors[] = 'Dữ liệu không hợp lệ.';
-    } else {
-        $lines = explode("\n", trim($rawCsv));
-        $headerParsed = false;
-        $headers = [];
-        $inserted = 0;
-        $skipped = 0;
-        $lineErrors = [];
-
-        foreach ($lines as $lineIdx => $line) {
-            $line = trim($line);
-            if ($lineIdx === 0) continue;
-            if ($lineIdx === 1) {
-                $headers = str_getcsv($line);
-                $headerParsed = true;
-                continue;
-            }
-            if (empty($line)) continue;
-            if (preg_match('/^=== [A-Z]+ ===$/', $line)) continue;
-
-            $cols = str_getcsv($line);
-            if (count($cols) < 2) {
-                $skipped++;
-                continue;
-            }
-
-            try {
-                if ($dataType === 'topics') {
-                    $stmt = $db->prepare("INSERT IGNORE INTO topics (id, title, description, image_path, color) VALUES (?, ?, ?, ?, ?)");
-                    $stmt->execute([
-                        intval($cols[0] ?? 0),
-                        $cols[1] ?? '',
-                        $cols[2] ?? '',
-                        $cols[3] ?? '',
-                        $cols[4] ?? ''
-                    ]);
-                } elseif ($dataType === 'vocabularies') {
-                    $stmt = $db->prepare("INSERT IGNORE INTO vocabularies (id, unit_id, word, meaning, pronunciation, type, example_sentence) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                    $stmt->execute([
-                        intval($cols[0] ?? 0),
-                        intval($cols[1] ?? 0),
-                        $cols[2] ?? '',
-                        $cols[3] ?? '',
-                        $cols[4] ?? '',
-                        $cols[5] ?? '',
-                        $cols[6] ?? ''
-                    ]);
-                } elseif ($dataType === 'questions') {
-                    $stmt = $db->prepare("INSERT IGNORE INTO questions (id, unit_id, type, question_text, correct_answer, options) VALUES (?, ?, ?, ?, ?, ?)");
-                    $stmt->execute([
-                        intval($cols[0] ?? 0),
-                        intval($cols[1] ?? 0),
-                        $cols[2] ?? '',
-                        $cols[3] ?? '',
-                        $cols[4] ?? '',
-                        $cols[5] ?? ''
-                    ]);
-                }
-                if ($stmt->rowCount() > 0) {
-                    $inserted++;
-                } else {
-                    $skipped++;
-                }
-            } catch (Exception $e) {
-                $skipped++;
-                $lineErrors[] = "Dòng " . ($lineIdx + 1) . ": " . $e->getMessage();
-            }
-        }
-
-        $importResult = [
-            'inserted' => $inserted,
-            'skipped' => $skipped,
-            'errors' => $lineErrors
-        ];
-        $success = true;
-        $step = 'done';
-    }
-}
+include __DIR__ . '/partials/header.php';
 ?>
 
 <div class="page-header">
@@ -243,6 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'preview') {
     </div>
 
     <form method="POST" enctype="multipart/form-data">
+        <?= csrfField() ?>
         <input type="hidden" name="step" value="upload">
 
         <div class="form-group">
@@ -284,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'preview') {
     <div style="font-size:14px;color:var(--text-muted);line-height:1.8;">
         <p>1. Export dữ liệu từ Admin Panel trước bằng cách vào <strong>Export CSV</strong>.</p>
         <p>2. Mở file CSV, chỉnh sửa dữ liệu theo yêu cầu.</p>
+        <p>Từ vựng và câu hỏi phải có cột <strong>cefr_level</strong>: A1, A2, B1, B2; hoặc <strong>unclassified</strong> để giữ bản nháp ngoài bài học. File cũ cần bổ sung cột này; hệ thống không tự gán B1. ID đã có sẽ được giữ nguyên và bỏ qua, muốn sửa hãy dùng trang Sửa.</p>
         <p>3. Upload lại file đã chỉnh sửa, chọn đúng <strong>loại dữ liệu</strong>.</p>
         <p>4. Nhấn <strong>"Xem trước"</strong> để kiểm tra trước khi import.</p>
         <p>5. Sau khi xác nhận, nhấn <strong>"Import"</strong> để thêm dữ liệu.</p>
@@ -339,9 +192,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 'preview') {
     </div>
 
     <form method="POST" style="margin-top:16px;">
+        <?= csrfField() ?>
         <input type="hidden" name="step" value="preview">
         <input type="hidden" name="data_type" value="<?= htmlspecialchars($preview['section']) ?>">
-        <input type="hidden" name="csv_content" value="<?= htmlspecialchars($csvContentForForm) ?>">
+        <input type="hidden" name="import_token" value="<?= htmlspecialchars($importToken) ?>">
 
         <div style="display:flex;gap:12px;">
             <button type="submit" class="btn btn-success"><i class="ri-upload-2-line"></i> Xác nhận Import</button>

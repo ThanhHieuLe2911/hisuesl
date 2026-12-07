@@ -1,3 +1,4 @@
+import 'progress_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -42,13 +43,6 @@ class VocabService {
   }
 
   // Đánh dấu đã học xong 1 Unit
-  Future<void> markUnitAsLearned(int unitId) async {
-    final user = _auth.currentUser;
-    if (user == null) return;
-
-    // Dùng arrayUnion để thêm ID vào mảng (không bị trùng lặp)
-    await _firestore.collection('users').doc(user.uid).update({
-      'learnedUnits': FieldValue.arrayUnion([unitId])
-    });
-  }
+  Future<void> markUnitAsLearned(int unitId, String level) =>
+      ProgressService().completeVocabulary(unitId, level);
 }

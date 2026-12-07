@@ -1,46 +1,21 @@
 <?php
+require_once __DIR__ . '/../includes/bootstrap.php';
 $pageTitle = 'Thêm Vocabulary';
 $currentPage = 'vocabularies';
-$breadcrumb = [
-    'Dashboard' => '/hisuesl_backend/admin/index.php',
-    'Vocabularies' => '/hisuesl_backend/admin/vocabularies/index.php',
-    'Thêm mới' => '#'
-];
-
-require_once __DIR__ . '/../../config/database.php';
-include __DIR__ . '/../partials/header.php';
-
-$topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
-
+$breadcrumb = ['Dashboard' => adminUrl('index.php'), 'vocabularies' => 'index.php'];
 $errors = [];
 $success = false;
-$values = [
-    'word' => '', 'meaning' => '', 'pronunciation' => '',
-    'type' => 'noun', 'example_sentence' => '', 'unit_id' => ''
-];
-
+$values = ['cefr_level' => '', 'word' => '', 'meaning' => '', 'pronunciation' => '', 'type' => 'noun', 'example_sentence' => '', 'unit_id' => ''];
+$topics = $db->query('SELECT id, title FROM topics ORDER BY id')->fetchAll();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $values['word']            = trim($_POST['word'] ?? '');
-    $values['meaning']         = trim($_POST['meaning'] ?? '');
-    $values['pronunciation']   = trim($_POST['pronunciation'] ?? '');
-    $values['type']            = trim($_POST['type'] ?? 'noun');
-    $values['example_sentence'] = trim($_POST['example_sentence'] ?? '');
-    $values['unit_id']         = trim($_POST['unit_id'] ?? '');
-
-    if (empty($values['word'])) $errors[] = 'Word là bắt buộc.';
-    if (empty($values['meaning'])) $errors[] = 'Meaning là bắt buộc.';
-    if (empty($values['unit_id'])) $errors[] = 'Vui lòng chọn Unit.';
-
-    if (empty($errors)) {
-        $stmt = $db->prepare("INSERT INTO vocabularies (unit_id, word, meaning, pronunciation, type, example_sentence)
-                               VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->execute([
-            $values['unit_id'], $values['word'], $values['meaning'],
-            $values['pronunciation'], $values['type'], $values['example_sentence']
-        ]);
-        $success = true;
-    }
+    $values = formValues($values);
+    try {
+        $content->save('vocabularies', $values);
+        $_SESSION['flash_success'] = 'Lưu dữ liệu thành công!';
+        header('Location: index.php'); exit;
+    } catch (InvalidArgumentException | PDOException $e) { $errors[] = adminError($e); }
 }
+include __DIR__ . '/../partials/header.php';
 ?>
 
 <div class="page-header">
@@ -67,6 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <div class="card">
     <form method="POST" autocomplete="off">
+        <?= csrfField() ?>
+        <?php include __DIR__ . '/../partials/cefr_field.php'; ?>
         <div class="form-row">
             <div class="form-group">
                 <label>Word <span class="required">*</span></label>
@@ -90,8 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <label>Type</label>
                 <select name="type" class="form-control">
                     <?php
-                    $types = ['noun' => 'Danh từ (noun)', 'verb' => 'Động từ (verb)', 'adjective' => 'Tính từ (adjective)',
-                              'adverb' => 'Trạng từ (adverb)', 'phrase' => 'Cụm nghi (phrase)'];
+                    $types = ContentRules::VOCAB_TYPES;
                     foreach ($types as $val => $label):
                     ?>
                     <option value="<?= $val ?>" <?= $values['type'] === $val ? 'selected' : '' ?>><?= $label ?></option>

@@ -1,9 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../core/models/cefr_level.dart';
+import '../models/unit_progress.dart';
 
 class QuizService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  QuizService({FirebaseFirestore? firestore, FirebaseAuth? auth})
+      : _firestore = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance;
+  final FirebaseFirestore _firestore;
+  final FirebaseAuth _auth;
 
   // 1. Kiểm tra Tim trước khi vào thi & Đồng bộ tim
   Future<bool> checkHeartAvailability() async {
@@ -151,16 +156,63 @@ class QuizService {
   }
 
   // 7. Kết thúc bài thi: Cộng điểm & Streak (ĐÃ CẬP NHẬT LOGIC LEADERBOARD)
-  Future<void> finishQuiz(int pointsEarned, int unitId) async {
+  Future<void> finishQuiz(
+    int pointsEarned,
+    int unitId, {
+    required String level,
+    required int correctCount,
+    required int totalQuestions,
+    required String attemptId,
+  }) async {
+    final code = CefrLevel.require(level);
+    if (totalQuestions < 1 ||
+        correctCount < 0 ||
+        correctCount > totalQuestions ||
+        pointsEarned < 0 ||
+        attemptId.isEmpty ||
+        attemptId.contains('/')) {
+      throw ArgumentError('Kết quả bài học không hợp lệ.');
+    }
     final user = _auth.currentUser;
-    if (user == null) return;
+    if (user == null) throw StateError('Vui lòng đăng nhập.');
     final docRef = _firestore.collection('users').doc(user.uid);
+    final progressRef = docRef
+        .collection('unitProgress')
+        .doc(UnitProgress.documentId(unitId, code));
+    final attemptRef = docRef.collection('quizAttempts').doc(attemptId);
 
     final now = DateTime.now();
 
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(docRef);
-      if (!snapshot.exists) return;
+      final progress = await transaction.get(progressRef);
+      final attempt = await transaction.get(attemptRef);
+      if (attempt.exists) return;
+      if (!snapshot.exists) throw StateError('Không tìm thấy hồ sơ học tập.');
+      final accuracy = correctCount / totalQuestions;
+      final previousBest =
+          (progress.data()?['bestAccuracy'] as num?)?.toDouble() ?? 0;
+      transaction.set(
+          progressRef,
+          {
+            ...?progress.data(),
+            'topicId': unitId,
+            'cefrLevel': code,
+            'quizPassed':
+                progress.data()?['quizPassed'] == true || accuracy >= 0.7,
+            'bestAccuracy': accuracy > previousBest ? accuracy : previousBest,
+            'lastAccuracy': accuracy,
+            'lastQuizAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true));
+      transaction.set(attemptRef, {
+        'topicId': unitId,
+        'cefrLevel': code,
+        'correctCount': correctCount,
+        'totalQuestions': totalQuestions,
+        'pointsEarned': pointsEarned,
+        'completedAt': FieldValue.serverTimestamp(),
+      });
 
       final data = snapshot.data() as Map<String, dynamic>;
       int currentPoints = data['points'] ?? 0;
@@ -181,7 +233,8 @@ class QuizService {
       } else {
         // So sánh theo ngày lịch (bỏ qua giờ phút giây)
         final todayDate = DateTime(now.year, now.month, now.day);
-        final lastDate = DateTime(lastLearnDate.year, lastLearnDate.month, lastLearnDate.day);
+        final lastDate = DateTime(
+            lastLearnDate.year, lastLearnDate.month, lastLearnDate.day);
 
         final difference = todayDate.difference(lastDate).inDays;
 

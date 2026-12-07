@@ -24,6 +24,7 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
 
   List<String> _favoriteIds = [];
   int _currentIndex = 0;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -39,47 +40,79 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
   void _speak(String text) async => await _flutterTts.speak(text);
 
   void _finishLesson() async {
-    await _vocabService.markUnitAsLearned(widget.topic.id);
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await _vocabService.markUnitAsLearned(
+          widget.topic.id, widget.topic.cefrLevel!);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Chưa lưu được tiến độ. Hãy thử lại.')));
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
     if (mounted) {
       showDialog(
           context: context,
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            title: const Icon(Icons.stars_rounded, color: Colors.amber, size: 70),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text("Hoàn thành!", style: GoogleFonts.dongle(fontSize: 45, fontWeight: FontWeight.bold, height: 1.0)),
-                Text("Bạn đã học hết từ vựng của bài này.", textAlign: TextAlign.center, style: GoogleFonts.dongle(fontSize: 26, color: Colors.grey)),
-              ],
-            ),
-            actions: [
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      shape: const StadiumBorder(),
-                      elevation: 5,
-                    ),
-                    onPressed: () { Navigator.pop(ctx); Navigator.pop(context); },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 8),
-                      child: Text("TUYỆT VỜI", style: GoogleFonts.dongle(fontSize: 28, color: Colors.white)),
-                    ),
-                  ),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24)),
+                title: const Icon(Icons.stars_rounded,
+                    color: Colors.amber, size: 70),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text("Hoàn thành!",
+                        style: GoogleFonts.dongle(
+                            fontSize: 45,
+                            fontWeight: FontWeight.bold,
+                            height: 1.0)),
+                    Text("Bạn đã học hết từ vựng của bài này.",
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dongle(
+                            fontSize: 26, color: Colors.grey)),
+                  ],
                 ),
-              )
-            ],
-          )
-      );
+                actions: [
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: const StadiumBorder(),
+                          elevation: 5,
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          Navigator.pop(context);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 30, vertical: 8),
+                          child: Text("TUYỆT VỜI",
+                              style: GoogleFonts.dongle(
+                                  fontSize: 28, color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                  )
+                ],
+              ));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.topic.vocabularies.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(leading: const BackButton()),
+        body: const Center(child: Text('Chủ đề này chưa có từ vựng.')),
+      );
+    }
     // Lấy kích thước màn hình để tính toán tỉ lệ
     final size = MediaQuery.of(context).size;
     bool isLastCard = _currentIndex == widget.topic.vocabularies.length - 1;
@@ -95,7 +128,8 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
               backgroundColor: Colors.transparent,
               elevation: 0,
               leading: IconButton(
-                icon: const Icon(Icons.close_rounded, color: AppColors.textMain, size: 30),
+                icon: const Icon(Icons.close_rounded,
+                    color: AppColors.textMain, size: 30),
                 onPressed: () => Navigator.pop(context),
               ),
               title: LinearPercentIndicator(
@@ -112,8 +146,11 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
               children: [
                 const SizedBox(height: 10),
                 Text(
-                  "Unit ${widget.topic.id}: ${widget.topic.title}",
-                  style: GoogleFonts.dongle(fontSize: 28, color: AppColors.textMain, fontWeight: FontWeight.bold),
+                  widget.topic.title,
+                  style: GoogleFonts.dongle(
+                      fontSize: 28,
+                      color: AppColors.textMain,
+                      fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 10), // Giảm khoảng cách này lại
 
@@ -122,7 +159,8 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                   child: PageView.builder(
                     controller: _pageController,
                     itemCount: widget.topic.vocabularies.length,
-                    onPageChanged: (index) => setState(() => _currentIndex = index),
+                    onPageChanged: (index) =>
+                        setState(() => _currentIndex = index),
                     itemBuilder: (context, index) {
                       return AnimatedBuilder(
                         animation: _pageController,
@@ -141,13 +179,16 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
 
                           return Center(
                             child: SizedBox(
-                              height: Curves.easeOut.transform(value) * cardHeight,
-                              width: Curves.easeOut.transform(value) * cardWidth,
+                              height:
+                                  Curves.easeOut.transform(value) * cardHeight,
+                              width:
+                                  Curves.easeOut.transform(value) * cardWidth,
                               child: child,
                             ),
                           );
                         },
-                        child: _buildFlashcardItem(widget.topic.vocabularies[index]),
+                        child: _buildFlashcardItem(
+                            widget.topic.vocabularies[index]),
                       );
                     },
                   ),
@@ -163,22 +204,29 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                       opacity: isLastCard ? 1.0 : 0.0,
                       child: isLastCard
                           ? SizedBox(
-                        width: size.width * 0.8, // Nút rộng bằng 80% màn hình
-                        height: 56,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            elevation: 8,
-                          ),
-                          onPressed: _finishLesson,
-                          child: Text("HOÀN THÀNH BÀI HỌC", style: GoogleFonts.dongle(fontSize: 32, color: Colors.white, fontWeight: FontWeight.bold)),
-                        ),
-                      )
+                              width: size.width *
+                                  0.8, // Nút rộng bằng 80% màn hình
+                              height: 56,
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16)),
+                                  elevation: 8,
+                                ),
+                                onPressed: _finishLesson,
+                                child: Text("HOÀN THÀNH BÀI HỌC",
+                                    style: GoogleFonts.dongle(
+                                        fontSize: 32,
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold)),
+                              ),
+                            )
                           : Text(
-                        "${_currentIndex + 1}/${widget.topic.vocabularies.length}",
-                        style: GoogleFonts.dongle(fontSize: 24, color: Colors.grey.shade400),
-                      ),
+                              "${_currentIndex + 1}/${widget.topic.vocabularies.length}",
+                              style: GoogleFonts.dongle(
+                                  fontSize: 24, color: Colors.grey.shade400),
+                            ),
                     ),
                   ),
                 ),
@@ -186,8 +234,7 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
               ],
             ),
           );
-        }
-    );
+        });
   }
 
   Widget _buildFlashcardItem(VocabModel vocab) {
@@ -200,7 +247,8 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
     );
   }
 
-  Widget _buildCardFace(VocabModel vocab, {required bool isFront, required bool isFav}) {
+  Widget _buildCardFace(VocabModel vocab,
+      {required bool isFront, required bool isFav}) {
     return Container(
       // Margin nhỏ lại để card to ra
       margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
@@ -225,13 +273,25 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
               children: [
                 if (isFront) ...[
                   // Từ vựng to hơn nữa
-                  Text(vocab.word, style: GoogleFonts.dongle(fontSize: 70, color: AppColors.primary, fontWeight: FontWeight.bold, height: 1.0)),
+                  Text(vocab.word,
+                      style: GoogleFonts.dongle(
+                          fontSize: 70,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold,
+                          height: 1.0)),
                   const SizedBox(height: 10),
                   // Phiên âm
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(12)),
-                    child: Text(vocab.pronunciation, style: const TextStyle(fontSize: 22, color: Colors.grey, fontStyle: FontStyle.italic)),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12)),
+                    child: Text(vocab.pronunciation,
+                        style: const TextStyle(
+                            fontSize: 22,
+                            color: Colors.grey,
+                            fontStyle: FontStyle.italic)),
                   ),
                   const SizedBox(height: 40),
                   // Nút Loa to hơn, nổi bật hơn
@@ -242,23 +302,43 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                       decoration: BoxDecoration(
                           color: AppColors.primary.withOpacity(0.1),
                           shape: BoxShape.circle,
-                          boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.2), blurRadius: 10, offset: const Offset(0,4))]
-                      ),
-                      child: const Icon(Icons.volume_up_rounded, color: AppColors.primary, size: 50),
+                          boxShadow: [
+                            BoxShadow(
+                                color: AppColors.primary.withOpacity(0.2),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4))
+                          ]),
+                      child: const Icon(Icons.volume_up_rounded,
+                          color: AppColors.primary, size: 50),
                     ),
                   ),
                 ] else ...[
                   // Mặt sau
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(vocab.meaning, textAlign: TextAlign.center, style: GoogleFonts.dongle(fontSize: 55, color: AppColors.textMain, fontWeight: FontWeight.bold, height: 1.0)),
+                    child: Text(vocab.meaning,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dongle(
+                            fontSize: 55,
+                            color: AppColors.textMain,
+                            fontWeight: FontWeight.bold,
+                            height: 1.0)),
                   ),
                   const SizedBox(height: 15),
-                  Text(vocab.type.toUpperCase(), style: GoogleFonts.dongle(fontSize: 26, color: Colors.orange, fontWeight: FontWeight.bold)),
+                  Text(vocab.type.toUpperCase(),
+                      style: GoogleFonts.dongle(
+                          fontSize: 26,
+                          color: Colors.orange,
+                          fontWeight: FontWeight.bold)),
                   const SizedBox(height: 30),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 30),
-                    child: Text("Ex: ${vocab.exampleSentence}", textAlign: TextAlign.center, style: GoogleFonts.dongle(fontSize: 30, color: Colors.grey.shade600, height: 1.2)),
+                    child: Text("Ex: ${vocab.exampleSentence}",
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dongle(
+                            fontSize: 30,
+                            color: Colors.grey.shade600,
+                            height: 1.2)),
                   ),
                 ],
               ],
@@ -267,9 +347,13 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
 
           // Nút Yêu thích (Đẩy ra xa hơn một chút để thoáng)
           Positioned(
-            top: 24, right: 24,
+            top: 24,
+            right: 24,
             child: IconButton(
-              icon: Icon(isFav ? Icons.star_rounded : Icons.star_outline_rounded, color: isFav ? Colors.amber : Colors.grey.shade300, size: 44),
+              icon: Icon(
+                  isFav ? Icons.star_rounded : Icons.star_outline_rounded,
+                  color: isFav ? Colors.amber : Colors.grey.shade300,
+                  size: 44),
               onPressed: () => _vocabService.toggleFavorite(vocab.id),
             ),
           ),
@@ -277,18 +361,21 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
           // Gợi ý lật (Bottom)
           if (isFront)
             Positioned(
-                bottom: 30, left: 0, right: 0,
+                bottom: 30,
+                left: 0,
+                right: 0,
                 child: Center(
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.touch_app_rounded, color: Colors.grey.shade300, size: 20),
-                        const SizedBox(width: 8),
-                        Text("Chạm để lật", style: GoogleFonts.dongle(fontSize: 24, color: Colors.grey.shade300))
-                      ],
-                    )
-                )
-            ),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.touch_app_rounded,
+                        color: Colors.grey.shade300, size: 20),
+                    const SizedBox(width: 8),
+                    Text("Chạm để lật",
+                        style: GoogleFonts.dongle(
+                            fontSize: 24, color: Colors.grey.shade300))
+                  ],
+                ))),
         ],
       ),
     );

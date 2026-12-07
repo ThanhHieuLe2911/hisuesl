@@ -1,26 +1,36 @@
 <?php
+require_once __DIR__ . '/../includes/bootstrap.php';
 $pageTitle = 'Questions';
 $currentPage = 'questions';
-$breadcrumb = ['Dashboard' => '/hisuesl_backend/admin/index.php'];
+$breadcrumb = ['Dashboard' => adminUrl('index.php')];
 
-require_once __DIR__ . '/../../config/database.php';
-include __DIR__ . '/../partials/header.php';
 
-$unitFilter  = trim($_GET['unit_id'] ?? '');
-$typeFilter  = trim($_GET['type'] ?? '');
-$page        = max(1, (int)($_GET['page'] ?? 1));
+$unitFilter  = queryText('unit_id');
+$typeFilter  = queryText('type');
+$page        = max(1, min(100000, (int) queryText('page')));
 $perPage     = 20;
 $offset      = ($page - 1) * $perPage;
 
 $where = "WHERE 1=1";
 $params = [];
+$levelFilter = queryText('level');
+if ($levelFilter !== '') {
+    try { $levelFilter = ContentRules::cefrLevel($levelFilter); }
+    catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
+    $where .= " AND q.cefr_level = ?";
+    $params[] = $levelFilter;
+}
 
-if ($unitFilter) {
+if ($unitFilter !== '') {
+    try { $unitFilter = ContentRules::positiveId($unitFilter); }
+    catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
     $where .= " AND q.unit_id = ?";
     $params[] = $unitFilter;
 }
 if ($typeFilter) {
     $where .= " AND q.type = ?";
+    try { $typeFilter = ContentRules::questionType($typeFilter); }
+    catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
     $params[] = $typeFilter;
 }
 
@@ -28,7 +38,9 @@ $countSql = "SELECT COUNT(*) FROM questions q $where";
 $stmtCount = $db->prepare($countSql);
 $stmtCount->execute($params);
 $total = $stmtCount->fetchColumn();
-$totalPages = ceil($total / $perPage);
+$totalPages = max(1, (int) ceil($total / $perPage));
+$page = min($page, $totalPages);
+$offset = ($page - 1) * $perPage;
 
 $sql = "SELECT q.*, t.title AS unit_title
     FROM questions q
@@ -42,7 +54,19 @@ $questions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Topics + Types cho filter
 $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
-$types = ['multiple_choice' => 'Multiple Choice', 'true_false' => 'True/False', 'fill_blank' => 'Fill in Blank'];
+$types = ContentRules::QUESTION_TYPES;
+
+// Flash messages
+if (isset($_GET['created'])) {
+    $_SESSION['flash_success'] = 'Thêm question thành công!';
+}
+if (isset($_GET['updated'])) {
+    $_SESSION['flash_success'] = 'Cập nhật question thành công!';
+}
+if (isset($_GET['deleted'])) {
+    $_SESSION['flash_success'] = 'Xóa question thành công!';
+}
+include __DIR__ . '/../partials/header.php';
 ?>
 
 <div class="page-header">
@@ -67,8 +91,9 @@ $types = ['multiple_choice' => 'Multiple Choice', 'true_false' => 'True/False', 
             <option value="<?= $val ?>" <?= $typeFilter == $val ? 'selected' : '' ?>><?= $label ?></option>
             <?php endforeach; ?>
         </select>
+        <?php include __DIR__ . '/../partials/cefr_filter.php'; ?>
         <button type="submit" class="btn btn-primary btn-sm"><i class="ri-filter-line"></i> Lọc</button>
-        <?php if ($unitFilter || $typeFilter): ?>
+        <?php if ($unitFilter || $typeFilter || $levelFilter): ?>
         <a href="index.php" class="btn btn-secondary btn-sm"><i class="ri-refresh-line"></i> Reset</a>
         <?php endif; ?>
     </form>
@@ -79,7 +104,7 @@ $types = ['multiple_choice' => 'Multiple Choice', 'true_false' => 'True/False', 
     <div class="empty-state">
         <i class="ri-bubble-chart-line"></i>
         <p>Không có câu hỏi nào.
-            <?php if ($unitFilter || $typeFilter): ?>
+            <?php if ($unitFilter || $typeFilter || $levelFilter): ?>
             <a href="index.php" style="color:var(--accent);">Xóa lọc</a>
             <?php else: ?>
             <a href="create.php" style="color:var(--accent);">Tạo câu hỏi đầu tiên</a>
@@ -93,7 +118,7 @@ $types = ['multiple_choice' => 'Multiple Choice', 'true_false' => 'True/False', 
         <table>
             <thead>
                 <tr>
-                    <th>ID</th>
+                    <th>CEFR</th><th>ID</th>
                     <th>Unit</th>
                     <th>Loại</th>
                     <th>Câu hỏi</th>
@@ -105,13 +130,15 @@ $types = ['multiple_choice' => 'Multiple Choice', 'true_false' => 'True/False', 
                 <?php foreach ($questions as $q): ?>
                 <?php
                 $typeClass = match($q['type']) {
-                    'multiple_choice' => 'badge-info',
-                    'true_false' => 'badge-success',
-                    'fill_blank' => 'badge-warning',
+                    'multipleChoice' => 'badge-info',
+                    'typing' => 'badge-warning',
+                    'listening' => 'badge-success',
+                    'arrange' => 'badge-accent',
                     default => 'badge-accent',
                 };
                 ?>
                 <tr>
+                    <td><?= htmlspecialchars($q['cefr_level'] ?? 'Chờ đối chiếu') ?></td>
                     <td><strong><?= $q['id'] ?></strong></td>
                     <td><span class="text-muted"><?= htmlspecialchars($q['unit_title'] ?? '-') ?></span></td>
                     <td><span class="badge <?= $typeClass ?>"><?= htmlspecialchars($types[$q['type']] ?? $q['type']) ?></span></td>
@@ -125,6 +152,10 @@ $types = ['multiple_choice' => 'Multiple Choice', 'true_false' => 'True/False', 
                         <div class="btn-group" style="justify-content:center;">
                             <a href="edit.php?id=<?= urlencode($q['id']) ?>" class="action-btn edit" title="Sửa">
                                 <i class="ri-edit-line"></i>
+                            </a>
+                            <a href="delete.php?id=<?= urlencode($q['id']) ?>" class="action-btn delete" title="Xóa"
+                               onclick="return confirm('Bạn có chắc muốn xóa câu hỏi này?');">
+                                <i class="ri-delete-bin-line"></i>
                             </a>
                         </div>
                     </td>
@@ -143,6 +174,7 @@ $types = ['multiple_choice' => 'Multiple Choice', 'true_false' => 'True/False', 
     <div class="pagination">
         <?php
         $queryParams = [];
+        if ($levelFilter) $queryParams['level'] = $levelFilter;
         if ($unitFilter) $queryParams['unit_id'] = $unitFilter;
         if ($typeFilter) $queryParams['type'] = $typeFilter;
         $baseUrl = 'index.php?' . http_build_query($queryParams);

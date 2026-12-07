@@ -43,7 +43,8 @@ class _FavoriteDetailScreenState extends State<FavoriteDetailScreen> {
       body: StreamBuilder<List<String>>(
         stream: _vocabService.getFavoriteVocabIds(),
         builder: (context, snapshot) {
-          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snapshot.hasData)
+            return const Center(child: CircularProgressIndicator());
 
           final favIds = snapshot.data!;
 
@@ -57,8 +58,11 @@ class _FavoriteDetailScreenState extends State<FavoriteDetailScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.heart_broken_rounded, size: 80, color: Colors.grey.shade300),
-                  Text("Đã xóa hết từ yêu thích trong bài này!", style: GoogleFonts.dongle(fontSize: 24, color: Colors.grey)),
+                  Icon(Icons.heart_broken_rounded,
+                      size: 80, color: Colors.grey.shade300),
+                  Text("Đã xóa hết từ yêu thích trong bài này!",
+                      style:
+                          GoogleFonts.dongle(fontSize: 24, color: Colors.grey)),
                 ],
               ),
             );
@@ -83,7 +87,12 @@ class _FavoriteDetailScreenState extends State<FavoriteDetailScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.grey.shade100, blurRadius: 10, offset: const Offset(0, 5))],
+        boxShadow: [
+          BoxShadow(
+              color: Colors.grey.shade100,
+              blurRadius: 10,
+              offset: const Offset(0, 5))
+        ],
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Row(
@@ -93,8 +102,11 @@ class _FavoriteDetailScreenState extends State<FavoriteDetailScreen> {
             onTap: () => _speak(vocab.word),
             child: Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), shape: BoxShape.circle),
-              child: const Icon(Icons.volume_up_rounded, color: AppColors.primary, size: 24),
+              decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.1),
+                  shape: BoxShape.circle),
+              child: const Icon(Icons.volume_up_rounded,
+                  color: AppColors.primary, size: 24),
             ),
           ),
           const SizedBox(width: 16),
@@ -106,23 +118,39 @@ class _FavoriteDetailScreenState extends State<FavoriteDetailScreen> {
               children: [
                 Row(
                   children: [
-                    Text(vocab.word, style: GoogleFonts.dongle(fontSize: 28, fontWeight: FontWeight.bold, height: 1.0, color: AppColors.textMain)),
+                    Text(vocab.word,
+                        style: GoogleFonts.dongle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            height: 1.0,
+                            color: AppColors.textMain)),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(6)),
-                      child: Text(vocab.type, style: GoogleFonts.dongle(fontSize: 18, color: Colors.orange, height: 1.0)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                          color: Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(6)),
+                      child: Text(
+                          '${vocab.type} • ${vocab.cefrLevel ?? "Chưa phân cấp"}',
+                          style: GoogleFonts.dongle(
+                              fontSize: 18, color: Colors.orange, height: 1.0)),
                     )
                   ],
                 ),
-                Text(vocab.meaning, style: GoogleFonts.dongle(fontSize: 24, color: Colors.grey.shade600, height: 1.0)),
+                Text(vocab.meaning,
+                    style: GoogleFonts.dongle(
+                        fontSize: 24,
+                        color: Colors.grey.shade600,
+                        height: 1.0)),
               ],
             ),
           ),
 
           // Nút Xóa (Thùng rác)
           IconButton(
-            icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+            icon: const Icon(Icons.delete_outline_rounded,
+                color: Colors.redAccent),
             onPressed: () {
               // Xóa khỏi danh sách yêu thích
               _vocabService.toggleFavorite(vocab.id);

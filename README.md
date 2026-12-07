@@ -137,11 +137,16 @@ Cấu hình SMTP (ví dụ Gmail App Password) trong `lib/features/auth/services
 
 ### 4. Backend API URL
 
-Cấu hình base URL trong `lib/features/learn/services/api_service.dart`:
+Cấu hình `API_BASE_URL` qua `--dart-define` hoặc file `.env` ở gốc Flutter. Giá trị được đọc trong `lib/features/learn/services/api_service.dart`:
 
-```dart
-static const String baseUrl = 'http://192.168.1.40/hisuesl_backend/api/';
+```powershell
+php -S 127.0.0.1:8080 -t backend backend/dev_router.php
+# Ở terminal khác, nếu dùng thiết bị Android qua USB:
+adb reverse tcp:8080 tcp:8080
+flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8080/api/
 ```
+
+Android Studio Emulator mặc định dùng `http://10.0.2.2:8080/api/`. Xem [hướng dẫn backend, MySQL 8 và hợp đồng CRUD/API](backend/README.md).
 
 ### 5. Quy tắc Firestore
 
@@ -364,7 +369,7 @@ hisuesl_db/
 └── questions       # Bảng câu hỏi quiz
     ├── id
     ├── unit_id     # FK -> topics.id
-    ├── question_type  # multiple_choice, typing, listening, arrange
+    ├── type           # multipleChoice, typing, listening, arrange
     ├── question_text
     ├── options      # JSON array
     ├── correct_answer
@@ -414,3 +419,8 @@ flutter test
 ## Giấy phép & đóng góp
 
 Dự án mang cờ `publish_to: 'none'` trong `pubspec.yaml` (thường dùng nội bộ / học tập). Nếu mở rộng team, bổ sung `LICENSE` và hướng dẫn đóng góp theo nhu cầu.
+
+
+## Học liệu theo CEFR (2026-11-05)
+
+Đã phân cấp từ vựng theo Oxford 3000/5000 và bổ sung A1–B2 cho 8 chủ đề. API nhận `level`; Flutter đọc cả mã level và nhãn Firestore cũ; tiến độ tách theo chủ đề–level. Xem [luồng triển khai, kiểm thử và chạy thử](backend/CEFR_IMPLEMENTATION.md), [nguồn và nguyên tắc phân cấp](backend/data/README.md).

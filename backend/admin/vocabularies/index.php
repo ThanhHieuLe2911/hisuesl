@@ -1,26 +1,34 @@
 <?php
+require_once __DIR__ . '/../includes/bootstrap.php';
 $pageTitle = 'Vocabularies';
 $currentPage = 'vocabularies';
-$breadcrumb = ['Dashboard' => '/hisuesl_backend/admin/index.php'];
+$breadcrumb = ['Dashboard' => adminUrl('index.php')];
 
-require_once __DIR__ . '/../../config/database.php';
-include __DIR__ . '/../partials/header.php';
 
-$keyword    = trim($_GET['search'] ?? '');
-$unitFilter = trim($_GET['unit_id'] ?? '');
-$page       = max(1, (int)($_GET['page'] ?? 1));
+$keyword    = queryText('search');
+$unitFilter = queryText('unit_id');
+$page       = max(1, min(100000, (int) queryText('page')));
 $perPage    = 20;
 $offset     = ($page - 1) * $perPage;
 
 $where = "WHERE 1=1";
 $params = [];
+$levelFilter = queryText('level');
+if ($levelFilter !== '') {
+    try { $levelFilter = ContentRules::cefrLevel($levelFilter); }
+    catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
+    $where .= " AND v.cefr_level = ?";
+    $params[] = $levelFilter;
+}
 
-if ($keyword) {
+if ($keyword !== '') {
     $where .= " AND (v.word LIKE ? OR v.meaning LIKE ?)";
     $params[] = "%$keyword%";
     $params[] = "%$keyword%";
 }
-if ($unitFilter) {
+if ($unitFilter !== '') {
+    try { $unitFilter = ContentRules::positiveId($unitFilter); }
+    catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
     $where .= " AND v.unit_id = ?";
     $params[] = $unitFilter;
 }
@@ -29,7 +37,9 @@ $countSql = "SELECT COUNT(*) FROM vocabularies v $where";
 $stmtCount = $db->prepare($countSql);
 $stmtCount->execute($params);
 $total = $stmtCount->fetchColumn();
-$totalPages = ceil($total / $perPage);
+$totalPages = max(1, (int) ceil($total / $perPage));
+$page = min($page, $totalPages);
+$offset = ($page - 1) * $perPage;
 
 $sql = "SELECT v.*, t.title AS unit_title
     FROM vocabularies v
@@ -43,6 +53,7 @@ $vocabs = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Topics cho filter
 $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+include __DIR__ . '/../partials/header.php';
 ?>
 
 <div class="page-header">
@@ -68,8 +79,9 @@ $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::
             </option>
             <?php endforeach; ?>
         </select>
+        <?php include __DIR__ . '/../partials/cefr_filter.php'; ?>
         <button type="submit" class="btn btn-primary btn-sm"><i class="ri-filter-line"></i> Lọc</button>
-        <?php if ($keyword || $unitFilter): ?>
+        <?php if ($keyword || $unitFilter || $levelFilter): ?>
         <a href="index.php" class="btn btn-secondary btn-sm"><i class="ri-refresh-line"></i> Reset</a>
         <?php endif; ?>
     </form>
@@ -80,7 +92,7 @@ $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::
     <div class="empty-state">
         <i class="ri-file-word-2-line"></i>
         <p>Không có vocabulary nào.
-            <?php if ($keyword || $unitFilter): ?>
+            <?php if ($keyword || $unitFilter || $levelFilter): ?>
             <a href="index.php" style="color:var(--accent);">Xóa lọc</a>
             <?php else: ?>
             <a href="create.php" style="color:var(--accent);">Tạo vocabulary đầu tiên</a>
@@ -94,7 +106,7 @@ $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::
         <table>
             <thead>
                 <tr>
-                    <th>ID</th>
+                    <th>CEFR</th><th>ID</th>
                     <th>Word</th>
                     <th>Meaning</th>
                     <th>Pronunciation</th>
@@ -109,13 +121,14 @@ $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::
                 $typeClass = match($v['type']) {
                     'noun' => 'badge-info',
                     'verb' => 'badge-danger',
-                    'adjective' => 'badge-success',
-                    'adverb' => 'badge-warning',
+                    'adj' => 'badge-success',
+                    'adv' => 'badge-warning',
                     'phrase' => 'badge-accent',
                     default => 'badge-accent',
                 };
                 ?>
                 <tr>
+                    <td><?= htmlspecialchars($v['cefr_level'] ?? 'Chờ đối chiếu') ?></td>
                     <td><strong><?= $v['id'] ?></strong></td>
                     <td><div style="font-weight:600;"><?= htmlspecialchars($v['word']) ?></div></td>
                     <td><?= htmlspecialchars($v['meaning']) ?></td>
@@ -127,6 +140,7 @@ $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::
                             <a href="edit.php?id=<?= urlencode($v['id']) ?>" class="action-btn edit" title="Sửa">
                                 <i class="ri-edit-line"></i>
                             </a>
+                            <a href="delete.php?id=<?= urlencode($v['id']) ?>" class="action-btn delete" title="Xóa"><i class="ri-delete-bin-line"></i></a>
                         </div>
                     </td>
                 </tr>
@@ -145,6 +159,7 @@ $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::
     <div class="pagination">
         <?php
         $queryParams = [];
+        if ($levelFilter) $queryParams['level'] = $levelFilter;
         if ($keyword) $queryParams['search'] = $keyword;
         if ($unitFilter) $queryParams['unit_id'] = $unitFilter;
         $baseUrl = 'index.php?' . http_build_query($queryParams);

@@ -1,3 +1,4 @@
+import '../../../core/models/cefr_level.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -17,7 +18,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String? _selectedLevel;
   bool _isLoading = false;
 
-  final List<String> _levels = ['Người mới (A1)', 'Sơ cấp (A2)', 'Trung cấp (B1)', 'Cao cấp (B2)'];
+  final List<String> _levels = CefrLevel.labels.values.toList();
 
   void _saveAndGoHome() async {
     if (_selectedLevel == null) return;
@@ -26,16 +27,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
       // Cập nhật level vào Database
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
-        'level': _selectedLevel,
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .update({
+        'level': CefrLevel.require(_selectedLevel),
       });
 
       if (mounted) {
         Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(builder: (_) => const HomeScreen()),
-                (route) => false // Xóa hết lịch sử màn hình trước đó
-        );
+            (route) => false // Xóa hết lịch sử màn hình trước đó
+            );
       }
     }
     setState(() => _isLoading = false);
@@ -58,7 +62,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        automaticallyImplyLeading: false, // Ẩn nút back vì đây là màn hình bắt buộc
+        automaticallyImplyLeading:
+            false, // Ẩn nút back vì đây là màn hình bắt buộc
       ),
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 10),
@@ -69,10 +74,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               "Để HisuESL gợi ý bài học phù hợp nhất cho bạn nhé!",
               textAlign: TextAlign.center,
               style: GoogleFonts.dongle(
-                  fontSize: 28,
-                  color: AppColors.textLight,
-                  height: 1.1
-              ),
+                  fontSize: 28, color: AppColors.textLight, height: 1.1),
             ),
             const SizedBox(height: 30),
 
@@ -93,7 +95,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ? const CircularProgressIndicator(color: AppColors.primary)
                 : (_selectedLevel == null
                     ? AppButton.disabled(text: "HOÀN THÀNH")
-                    : AppButton.primary(text: "HOÀN THÀNH", onPressed: _saveAndGoHome)),
+                    : AppButton.primary(
+                        text: "HOÀN THÀNH", onPressed: _saveAndGoHome)),
             const SizedBox(height: 30),
           ],
         ),
@@ -108,8 +111,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     // Màu sắc và độ cao bóng thay đổi theo trạng thái chọn
     final bgColor = isSelected ? AppColors.primary : Colors.white;
     final textColor = isSelected ? Colors.white : AppColors.textMain;
-    final shadowColor = isSelected ? AppColors.primaryShadow : Colors.grey.shade200;
-    final double shadowOffset = isSelected ? 2.0 : 6.0; // Đã chọn thì bóng thấp (lún xuống), chưa chọn thì bóng cao (nổi lên)
+    final shadowColor =
+        isSelected ? AppColors.primaryShadow : Colors.grey.shade200;
+    final double shadowOffset = isSelected
+        ? 2.0
+        : 6.0; // Đã chọn thì bóng thấp (lún xuống), chưa chọn thì bóng cao (nổi lên)
 
     return GestureDetector(
       onTap: () => setState(() => _selectedLevel = text),
@@ -120,9 +126,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             color: bgColor,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-                color: isSelected ? AppColors.primaryShadow : Colors.grey.shade300,
+                color:
+                    isSelected ? AppColors.primaryShadow : Colors.grey.shade300,
                 width: isSelected ? 0 : 2 // Nếu chọn rồi thì bỏ viền đi cho đẹp
-            ),
+                ),
             // Hiệu ứng bóng 3D cứng
             boxShadow: [
               BoxShadow(
@@ -130,8 +137,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 offset: Offset(0, shadowOffset),
                 blurRadius: 0,
               )
-            ]
-        ),
+            ]),
         child: Row(
           children: [
             // Text dùng Font Dongle
@@ -141,8 +147,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   fontSize: 32,
                   color: textColor,
                   fontWeight: FontWeight.bold,
-                  height: 1.0
-              ),
+                  height: 1.0),
             ),
             const Spacer(),
             // Icon check khi được chọn
@@ -150,13 +155,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle
-                ),
-                child: const Icon(Icons.check, color: AppColors.primary, size: 20),
+                    color: Colors.white, shape: BoxShape.circle),
+                child:
+                    const Icon(Icons.check, color: AppColors.primary, size: 20),
               )
             else
-              Icon(Icons.circle_outlined, color: Colors.grey.shade300, size: 28),
+              Icon(Icons.circle_outlined,
+                  color: Colors.grey.shade300, size: 28),
           ],
         ),
       ),
