@@ -79,6 +79,7 @@ class QuizService {
     required int unitId,
     required String level,
     required List<Map<String, dynamic>> answers,
+    bool forfeit = false,
   }) async {
     final res = await ApiService.post(
       'quiz/submit',
@@ -87,6 +88,7 @@ class QuizService {
         'unit_id': unitId,
         'cefr_level': CefrLevel.require(level),
         'answers': answers,
+        if (forfeit) 'forfeit': true,
       },
       auth: true,
     );
@@ -104,6 +106,29 @@ class QuizService {
       maxStreak: (data['max_streak'] as num?)?.toInt() ?? 0,
       alreadySubmitted: data['already_submitted'] == true,
     );
+  }
+
+  /// Logs an out-of-hearts failed attempt (`passed = false`, `points_earned = 0`)
+  /// so the server records all wrong answers into `user_mistakes` (SRS & Hisubot)
+  /// and failed attempt history in Admin analytics without granting points/streak.
+  Future<void> recordForfeitAttempt({
+    required String attemptId,
+    required int unitId,
+    required String level,
+    required List<Map<String, dynamic>> answers,
+  }) async {
+    if (answers.isEmpty) return;
+    try {
+      await submitQuizToServer(
+        attemptId: attemptId,
+        unitId: unitId,
+        level: level,
+        answers: answers,
+        forfeit: true,
+      );
+    } catch (_) {
+      // Never block exiting Quiz if backend is transiently unreachable
+    }
   }
 
   // 1. Kiểm tra Tim trước khi vào thi & Đồng bộ tim

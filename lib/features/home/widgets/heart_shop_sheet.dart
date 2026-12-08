@@ -1,16 +1,22 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/features/learn/services/quiz_service.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
 
 class HeartShopSheet extends StatefulWidget {
+  static const int minPackCost = 1000;
+
   final int currentPoints;
   final int? currentHearts;
+  final Timestamp? lastHeartUpdate;
 
   const HeartShopSheet({
     super.key,
     required this.currentPoints,
     this.currentHearts,
+    this.lastHeartUpdate,
   });
 
   @override
@@ -19,11 +25,169 @@ class HeartShopSheet extends StatefulWidget {
 
 class _HeartShopSheetState extends State<HeartShopSheet> {
   bool _isPurchasing = false;
+  Timer? _countdownTimer;
+  String _countdownText = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _startCountdownIfNeeded();
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startCountdownIfNeeded() {
+    final hearts = widget.currentHearts;
+    final lastUpdate = widget.lastHeartUpdate;
+    if (hearts == null || hearts >= 5 || lastUpdate == null) return;
+
+    void tick() {
+      final diff = lastUpdate
+          .toDate()
+          .add(const Duration(minutes: 10))
+          .difference(DateTime.now());
+      final nextText = diff.isNegative
+          ? '00:00'
+          : '${diff.inMinutes.remainder(60).toString().padLeft(2, '0')}:${diff.inSeconds.remainder(60).toString().padLeft(2, '0')}';
+      if (mounted && nextText != _countdownText) {
+        setState(() => _countdownText = nextText);
+      }
+      if (diff.isNegative) {
+        _countdownTimer?.cancel();
+      }
+    }
+
+    tick();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
+  }
+
+  Widget? _buildStatusBanner(int? hearts, int missingHearts) {
+    // Đầy 5/5 tim: không cần banner thông báo thừa
+    if (hearts == null || hearts >= 5) return null;
+
+    final bool canAffordMin = widget.currentPoints >= HeartShopSheet.minPackCost;
+    final int pointsShort =
+        (HeartShopSheet.minPackCost - widget.currentPoints).clamp(0, 1000000);
+    final String regenHint = _countdownText.isNotEmpty
+        ? 'Hồi 1 tim sau $_countdownText'
+        : 'Tự hồi 1 tim sau 10 phút';
+
+    if (hearts == 0 && !canAffordMin) {
+      return _statusCard(
+        bg: Colors.orange.shade50,
+        border: Colors.orange.shade200,
+        icon: Icons.hourglass_bottom_rounded,
+        iconColor: Colors.orange.shade700,
+        title: 'Thiếu $pointsShort điểm để đổi tim',
+        titleColor: Colors.orange.shade900,
+        subtitle: '$regenHint • Ôn Flashcard/Hisubot miễn phí',
+        subtitleColor: Colors.orange.shade800,
+      );
+    }
+
+    if (hearts == 0 && canAffordMin) {
+      return _statusCard(
+        bg: Colors.blue.shade50,
+        border: Colors.blue.shade200,
+        icon: Icons.bolt_rounded,
+        iconColor: Colors.blue.shade700,
+        title: 'Hết tim! Chọn gói bên dưới để đổi ngay',
+        titleColor: Colors.blue.shade900,
+        subtitle: '$regenHint nếu bạn muốn chờ miễn phí',
+        subtitleColor: Colors.blue.shade700,
+      );
+    }
+
+    if (!canAffordMin) {
+      return _statusCard(
+        bg: Colors.orange.shade50,
+        border: Colors.orange.shade200,
+        icon: Icons.info_outline_rounded,
+        iconColor: Colors.orange.shade700,
+        title: 'Thiếu $pointsShort điểm để đổi 1 tim',
+        titleColor: Colors.orange.shade900,
+        subtitle: 'Còn $hearts tim để học • $regenHint',
+        subtitleColor: Colors.orange.shade800,
+      );
+    }
+
+    return _statusCard(
+      bg: Colors.blue.shade50,
+      border: Colors.blue.shade200,
+      icon: Icons.favorite_outline_rounded,
+      iconColor: Colors.blue.shade700,
+      title: 'Đang thiếu $missingHearts tim • Chọn gói phù hợp',
+      titleColor: Colors.blue.shade900,
+      subtitle: regenHint,
+      subtitleColor: Colors.blue.shade700,
+    );
+  }
+
+  Widget _statusCard({
+    required Color bg,
+    required Color border,
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required Color titleColor,
+    required String subtitle,
+    required Color subtitleColor,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(icon, color: iconColor, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dongle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.bold,
+                    color: titleColor,
+                    height: 1.0,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.dongle(
+                    fontSize: 20,
+                    color: subtitleColor,
+                    height: 1.05,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final int? hearts = widget.currentHearts;
     final int missingHearts = hearts == null ? 5 : (5 - hearts).clamp(0, 5);
+    final Widget? banner = _buildStatusBanner(hearts, missingHearts);
 
     return SafeArea(
       top: false,
@@ -110,31 +274,9 @@ class _HeartShopSheetState extends State<HeartShopSheet> {
                   ),
                 ],
               ),
-              if (hearts != null && hearts >= 5) ...[
+              if (banner != null) ...[
                 const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.green.shade50,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      "Tim đã đầy (5/5), chưa cần mua thêm!",
-                      maxLines: 1,
-                      softWrap: false,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.dongle(
-                        fontSize: 22,
-                        color: Colors.green.shade800,
-                        height: 1.05,
-                      ),
-                    ),
-                  ),
-                ),
+                banner,
               ],
               const SizedBox(height: 16),
               _buildShopItem(
@@ -210,7 +352,7 @@ class _HeartShopSheetState extends State<HeartShopSheet> {
               size: 30,
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,10 +370,23 @@ class _HeartShopSheetState extends State<HeartShopSheet> {
                 ),
                 if (exceedsCap)
                   Text(
-                    "Chỉ thiếu $missingHearts tim — chọn gói nhỏ hơn",
+                    "Chỉ thiếu $missingHearts tim",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.dongle(
                       fontSize: 19,
                       color: Colors.orange.shade700,
+                      height: 1.0,
+                    ),
+                  )
+                else if (!isFull && !hasEnoughPoints)
+                  Text(
+                    "Thiếu ${cost - widget.currentPoints} điểm",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.dongle(
+                      fontSize: 19,
+                      color: Colors.grey.shade600,
                       height: 1.0,
                     ),
                   )

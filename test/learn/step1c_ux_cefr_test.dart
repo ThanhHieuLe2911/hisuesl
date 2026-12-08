@@ -41,7 +41,7 @@ void main() {
   });
 
   group('UI Regression Guards (HeartShopSheet & ForgotPasswordDialog)', () {
-    testWidgets('HeartShopSheet renders cleanly at 360px width without overflow',
+    testWidgets('HeartShopSheet renders cleanly at 360px when full (no extra banner)',
         (tester) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -63,7 +63,53 @@ void main() {
       expect(find.text('Cửa hàng Tim'), findsOneWidget);
       expect(find.text('5/5'), findsOneWidget);
       expect(find.text('18830'), findsOneWidget);
-      expect(find.text('Tim đã đầy (5/5), chưa cần mua thêm!'), findsOneWidget);
+      expect(find.textContaining('Tim đã đầy'), findsNothing);
+    });
+
+    testWidgets('HeartShopSheet shows compact guidance when 0/5 hearts and insufficient points',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: HeartShopSheet(currentPoints: 830, currentHearts: 0),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Thiếu 170 điểm để đổi tim'), findsOneWidget);
+      expect(find.textContaining('Ôn Flashcard/Hisubot miễn phí'), findsOneWidget);
+      expect(find.text('Thiếu 170 điểm'), findsOneWidget);
+    });
+
+    testWidgets('HeartShopSheet shows instant exchange banner when 0/5 hearts and enough points',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: HeartShopSheet(currentPoints: 2500, currentHearts: 0),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Hết tim! Chọn gói bên dưới để đổi ngay'), findsOneWidget);
     });
 
     testWidgets('ForgotPasswordDialog closes cleanly on cancel without controller crash',

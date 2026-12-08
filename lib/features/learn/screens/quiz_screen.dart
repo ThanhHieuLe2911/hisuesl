@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
@@ -39,6 +40,7 @@ class _QuizScreenState extends State<QuizScreen> {
   int _correctCount = 0;
   bool _savingResult = false;
   bool _checkingAnswer = false;
+  bool _forfeitRecorded = false;
   late final String _attemptId =
       FirebaseFirestore.instance.collection('quizAttemptIds').doc().id;
   int _streak = 0;
@@ -626,6 +628,16 @@ class _QuizScreenState extends State<QuizScreen> {
                         horizontal: 20, vertical: 8),
                   ),
                   onPressed: () {
+                    if (!_forfeitRecorded && _submittedAnswers.isNotEmpty) {
+                      _forfeitRecorded = true;
+                      unawaited(_quizService.recordForfeitAttempt(
+                        attemptId: _attemptId,
+                        unitId: widget.unitId,
+                        level: widget.level,
+                        answers: List<Map<String, dynamic>>.from(
+                            _submittedAnswers),
+                      ));
+                    }
                     Navigator.of(dialogCtx).pop();
                     if (mounted) Navigator.of(context).pop();
                   },
@@ -652,6 +664,7 @@ class _QuizScreenState extends State<QuizScreen> {
     required bool advanceOnResume,
   }) async {
     int points = 0;
+    Timestamp? lastHeartUpdate;
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
       try {
@@ -660,6 +673,7 @@ class _QuizScreenState extends State<QuizScreen> {
             .doc(user.uid)
             .get();
         points = (doc.data()?['points'] as num?)?.toInt() ?? 0;
+        lastHeartUpdate = doc.data()?['lastHeartUpdate'] as Timestamp?;
       } catch (_) {}
     }
 
@@ -671,6 +685,7 @@ class _QuizScreenState extends State<QuizScreen> {
       builder: (ctx) => HeartShopSheet(
         currentPoints: points,
         currentHearts: _hearts,
+        lastHeartUpdate: lastHeartUpdate,
       ),
     );
 

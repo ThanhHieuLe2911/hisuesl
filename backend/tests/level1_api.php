@@ -163,6 +163,26 @@ $mistakesRes = $apiJson('GET', '/api/users/mistakes', null, $jwt);
 check($mistakesRes['status'] === 200 && count($mistakesRes['json']['mistakes']) === 1
     && $mistakesRes['json']['mistakes'][0]['question_id'] === $qArr, 'GET /api/users/mistakes lists logged mistakes');
 
+// Forfeit submit (out-of-hearts exit): always passed=false & points_earned=0, while still logging wrong answers into SRS
+$forfeitId = 'att_' . bin2hex(random_bytes(6));
+$forfeitRes = $apiJson('POST', '/api/quiz/submit', [
+    'attempt_id' => $forfeitId,
+    'unit_id' => $qTopic,
+    'cefr_level' => 'A1',
+    'forfeit' => true,
+    'answers' => [
+        ['question_id' => $qMc, 'answer' => 'Xin chào'],
+        ['question_id' => $qType, 'answer' => 'wrong_word'],
+    ],
+], $jwt);
+check($forfeitRes['status'] === 200
+    && $forfeitRes['json']['passed'] === false
+    && $forfeitRes['json']['points_earned'] === 0
+    && $forfeitRes['json']['max_streak'] === 0
+    && count($forfeitRes['json']['mistakes']) === 1, 'quiz/submit forfeit logs mistakes with 0 points and passed=false');
+$mistakesAfterForfeit = $apiJson('GET', '/api/users/mistakes', null, $jwt);
+check($mistakesAfterForfeit['status'] === 200 && count($mistakesAfterForfeit['json']['mistakes']) === 2, 'Forfeit attempt records wrong answers into user_mistakes');
+
 // 6. Vocabulary batch lookup (?ids=...) + clean sequential IDs + interj normalization
 $vBatch1 = $content->save('vocabularies', ['unit_id' => $qTopic, 'cefr_level' => 'A1', 'word' => 'Hello', 'meaning' => 'Xin chào', 'type' => 'interj']);
 $vBatch2 = $content->save('vocabularies', ['unit_id' => $qTopic, 'cefr_level' => 'B1', 'word' => 'Achieve', 'meaning' => 'Đạt được', 'type' => 'verb']);

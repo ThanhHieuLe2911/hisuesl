@@ -153,6 +153,7 @@ class _PathViewState extends State<PathView> {
             builder: (ctx) => HeartShopSheet(
               currentPoints: points,
               currentHearts: hearts,
+              lastHeartUpdate: lastHeartUpdate,
             ),
           );
         }

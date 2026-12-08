@@ -86,7 +86,8 @@ final class QuizGradingService {
         string $attemptId,
         int $unitId,
         string $cefrLevel,
-        array $answers
+        array $answers,
+        bool $forfeit = false
     ): array {
         $attemptId = trim($attemptId);
         if ($attemptId === '' || strlen($attemptId) > 64 || !preg_match('/^[a-zA-Z0-9_-]+$/', $attemptId)) {
@@ -179,7 +180,11 @@ final class QuizGradingService {
         }
 
         $accuracy = round($correctCount / $totalQuestions, 4);
-        $passed = $accuracy >= 0.7;
+        $passed = !$forfeit && $accuracy >= 0.7;
+        if ($forfeit) {
+            $pointsEarned = 0;
+            $maxStreak = 0;
+        }
 
         $db->beginTransaction();
         try {

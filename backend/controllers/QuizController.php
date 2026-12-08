@@ -21,7 +21,8 @@ try {
         $unitId = ContentRules::positiveId($body['unit_id'] ?? '');
         $cefrLevel = (string) ($body['cefr_level'] ?? '');
         $answers = is_array($body['answers'] ?? null) ? $body['answers'] : [];
-        $result = QuizGradingService::submitQuiz($db, $user['uid'], $attemptId, $unitId, $cefrLevel, $answers);
+        $forfeit = !empty($body['forfeit']);
+        $result = QuizGradingService::submitQuiz($db, $user['uid'], $attemptId, $unitId, $cefrLevel, $answers, $forfeit);
         jsonResponse($result, 200);
     } else {
         jsonResponse(['error' => 'Endpoint not found'], 404);
