@@ -14,9 +14,9 @@
             <i class="ri-user-settings-line"></i>
         </div>
         <div class="user-info">
-            <span class="user-name">Quản trị viên</span>
+            <span class="user-name"><?= htmlspecialchars($_SESSION['admin_username'] ?? 'Quản trị viên') ?></span>
             <span class="user-role">
-                <i class="ri-shield-check-line"></i> Administrator
+                <i class="ri-shield-check-line"></i> <?= isSuperAdmin() ? 'Super Admin' : 'Content Editor' ?>
             </span>
         </div>
     </div>
@@ -26,6 +26,10 @@
         <a href="<?= htmlspecialchars(adminUrl('index.php')) ?>" class="nav-item <?= ($currentPage ?? '') === 'dashboard' ? 'active' : '' ?>">
             <i class="ri-dashboard-line"></i>
             <span>Dashboard</span>
+        </a>
+        <a href="<?= htmlspecialchars(adminUrl('users/index.php')) ?>" class="nav-item <?= ($currentPage ?? '') === 'users' ? 'active' : '' ?>">
+            <i class="ri-group-line"></i>
+            <span>Học viên</span>
         </a>
         <a href="<?= htmlspecialchars(adminUrl('topics/index.php')) ?>" class="nav-item <?= ($currentPage ?? '') === 'topics' ? 'active' : '' ?>">
             <i class="ri-book-2-line"></i>
@@ -41,7 +45,7 @@
         </a>
 
         <div class="nav-divider"></div>
-        <div class="nav-section-label">Công cụ</div>
+        <div class="nav-section-label">Công cụ & Hệ thống</div>
         <a href="<?= htmlspecialchars(adminUrl('export.php')) ?>" class="nav-item <?= ($currentPage ?? '') === 'export' ? 'active' : '' ?>">
             <i class="ri-download-2-line"></i>
             <span>Export CSV</span>
@@ -50,13 +54,20 @@
             <i class="ri-upload-2-line"></i>
             <span>Import CSV</span>
         </a>
+        <a href="<?= htmlspecialchars(adminUrl('account.php')) ?>" class="nav-item <?= ($currentPage ?? '') === 'account' ? 'active' : '' ?>">
+            <i class="ri-shield-user-line"></i>
+            <span>Tài khoản Admin</span>
+        </a>
     </nav>
 
     <div class="sidebar-footer">
-        <a href="<?= htmlspecialchars(adminUrl('logout.php')) ?>" class="nav-item logout-item">
-            <i class="ri-logout-box-r-line"></i>
-            <span>Đăng xuất</span>
-        </a>
+        <form method="POST" action="<?= htmlspecialchars(adminUrl('logout.php')) ?>" style="width:100%;">
+            <?= csrfField() ?>
+            <button type="submit" class="nav-item logout-item" style="width:100%;background:none;border:none;cursor:pointer;font:inherit;text-align:left;">
+                <i class="ri-logout-box-r-line"></i>
+                <span>Đăng xuất</span>
+            </button>
+        </form>
     </div>
 </aside>
 

@@ -1,6 +1,7 @@
-import '../../../core/models/cefr_level.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import '../../../core/models/cefr_level.dart';
 
 class UserDataService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -13,25 +14,20 @@ class UserDataService {
     return auth.currentUser!.uid;
   }
 
-  DocumentReference get _userDoc {
-    return _db.collection('users').doc(_uid);
-  }
+  DocumentReference get _userDoc => _db.collection('users').doc(_uid);
 
-  /// Lấy thông tin user hiện tại
   Future<UserData?> getUserData() async {
     try {
       final doc = await _userDoc.get();
       if (!doc.exists) return null;
-
       final data = doc.data() as Map<String, dynamic>;
       return UserData.fromMap(data);
     } catch (e) {
-      print('Lỗi lấy user data: $e');
+      if (kDebugMode) debugPrint('Lỗi lấy user data: $e');
       return null;
     }
   }
 
-  /// Stream user data (cập nhật real-time)
   Stream<UserData?> streamUserData() {
     return _userDoc.snapshots().map((doc) {
       if (!doc.exists) return null;
@@ -40,11 +36,21 @@ class UserDataService {
   }
 }
 
-/// Model chứa thông tin user cần thiết cho Hisubot
 class UserData {
   final String name;
   final String level;
   final List<dynamic> learnedUnits;
+
+  static const Map<int, String> _unitTitles = {
+    1: 'Chào hỏi',
+    2: 'Thời tiết',
+    3: 'Thời gian',
+    4: 'Mua sắm',
+    5: 'Thể thao',
+    6: 'Công việc',
+    7: 'Hoạt động thường ngày',
+    8: 'Giáo dục',
+  };
 
   UserData({
     required this.name,
@@ -60,23 +66,31 @@ class UserData {
     );
   }
 
-  /// Lấy mức độ từ level string (A1, A2, B1, B2)
   String get levelTag => CefrLevel.parse(level) ?? 'Chưa chọn';
 
-  /// Tạo system prompt với user context
+  String get learnedUnitsSummary {
+    if (learnedUnits.isEmpty) return 'Chưa hoàn thành chủ đề nào';
+    final names = learnedUnits
+        .map((id) => _unitTitles[int.tryParse(id.toString())] ?? 'Unit $id')
+        .toSet()
+        .toList();
+    return '${names.length} chủ đề (${names.join(', ')})';
+  }
+
   String buildSystemPrompt() {
-    return '''Bạn là Hisubot, gia sư tiếng Anh cho ứng dụng học tiếng Anh HisuESL.
-Người dùng hiện tại: $name
-Trình độ: $level (${levelTag})
+    return '''Bạn là Hisubot, gia sư tiếng Anh thân thiện cho ứng dụng HisuESL.
+Thông tin học viên:
+- Tên: $name
+- Trình độ CEFR hiện tại: $levelTag ($level)
+- Các chủ đề đã học: $learnedUnitsSummary
 
-QUAN TRỌNG: KHÔNG BAO GIỜ echo lại câu hỏi của người dùng. Chỉ trả lời trực tiếp câu hỏi mà không lặp lại nội dung câu hỏi.
+QUAN TRỌNG: Không lặp lại nguyên văn câu hỏi của người dùng; hãy trả lời trực tiếp, súc tích và hữu ích.
 
-Hướng dẫn:
-1. Điều chỉnh độ khó giải thích phù hợp với trình độ $level của người dùng
-2. Khi có thể, hãy tham chiếu đến từ vựng và chủ đề người dùng đã học
-3. Trả lời bằng tiếng Việt, có thể kèm tiếng Anh khi cần thiết
-4. Giải thích ngắn gọn, dễ hiểu, có ví dụ minh họa
-5. Sử dụng markdown để định dạng câu trả lời (bold, list, code block nếu cần)
-6. Khuyến khích người dùng học tập một cách tích cực''';
+Hướng dẫn sư phạm:
+1. Điều chỉnh từ vựng và ví dụ tiếng Anh phù hợp trình độ $levelTag của học viên.
+2. Khi phù hợp, liên hệ với các chủ đề học viên đã học ($learnedUnitsSummary).
+3. Giải thích rõ ràng bằng tiếng Việt, kèm ví dụ tiếng Anh (và phiên âm IPA nếu giải thích từ vựng).
+4. Sử dụng Markdown gọn gàng (in đậm từ khóa, danh sách gạch đầu dòng).
+5. Khích lệ học viên luyện tập tích cực và đặt câu hỏi gợi mở ngắn ở cuối khi phù hợp.''';
   }
 }

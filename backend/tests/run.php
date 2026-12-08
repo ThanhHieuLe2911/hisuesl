@@ -97,17 +97,36 @@ try {
     rejects(fn() => ContentCsv::parse('wrong,header', 'questions'), 'bad CSV header rejected');
 
     // Exercise actual PHP controllers over HTTP against the isolated database.
-    $db->exec('CREATE TABLE admin_users (id INT PRIMARY KEY AUTO_INCREMENT, username VARCHAR(100), password VARCHAR(255))');
+    require_once __DIR__ . '/../scripts/migrate_level1.php';
+    $db->exec('CREATE TABLE admin_users (id INT PRIMARY KEY AUTO_INCREMENT, username VARCHAR(100) UNIQUE, password VARCHAR(255), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)');
     $db->prepare('INSERT INTO admin_users (username, password) VALUES (?, ?)')->execute(['test_admin', password_hash('test_password', PASSWORD_DEFAULT)]);
+    Level1Migration::apply($db);
     mkdir($directory, 0770, true);
     $socket = stream_socket_server('tcp://127.0.0.1:0');
     $address = stream_socket_get_name($socket, false); fclose($socket);
     $base = 'http://' . $address;
-    $oldDatabase = getenv('DB_NAME'); putenv('DB_NAME=' . $name);
+    $testAuthSecret = bin2hex(random_bytes(16));
+    $smtpLogFile = $directory . '/smtp.log';
+    $envBackup = [];
+    $testVars = [
+        'DB_NAME' => $name,
+        'APP_TEST_AUTH_SECRET' => $testAuthSecret,
+        'SMTP_TRANSPORT' => 'log',
+        'SMTP_LOG_FILE' => $smtpLogFile,
+        'OTP_RESEND_COOLDOWN' => '0',
+        'GEMINI_TRANSPORT' => 'mock',
+        'FIREBASE_PROJECT_ID' => 'hisu-esl',
+    ];
+    foreach ($testVars as $k => $v) {
+        $envBackup[$k] = getenv($k);
+        putenv($k . '=' . $v);
+    }
     $process = proc_open([PHP_BINARY, '-d', 'session.save_path=' . realpath($directory), '-S', $address,
         '-t', realpath(__DIR__ . '/..'), realpath(__DIR__ . '/../dev_router.php')],
         [0 => ['pipe', 'r'], 1 => ['file', $directory . '/server.log', 'a'], 2 => ['file', $directory . '/server.log', 'a']], $pipes);
-    if ($oldDatabase === false) putenv('DB_NAME'); else putenv('DB_NAME=' . $oldDatabase);
+    foreach ($envBackup as $k => $old) {
+        if ($old === false) putenv($k); else putenv($k . '=' . $old);
+    }
     if (!is_resource($process)) throw new RuntimeException('Cannot start test server.');
     fclose($pipes[0]);
     for ($attempt = 0; $attempt < 30; $attempt++) {
@@ -197,7 +216,8 @@ try {
     check($request('/hisuesl_backend/admin/topics/index.php')['status'] === 200, 'HTTP Apache-compatible prefix');
     require __DIR__ . '/question_types.php';
     require __DIR__ . '/cefr.php';
-    echo "PASS: $checks checks (validation, CRUD, CSV, API, admin HTTP, all question types).\n";
+    require __DIR__ . '/level1_api.php';
+    echo "PASS: $checks checks (validation, CRUD, CSV, API, admin HTTP, all question types, Level 1 security/grading/OTP/chat/users).\n";
 } finally {
     if (is_resource($process)) { proc_terminate($process); proc_close($process); }
     if ($created && preg_match('/^hisuesl_test_[a-f0-9]{12}$/', $name)) $server->exec("DROP DATABASE `$name`");

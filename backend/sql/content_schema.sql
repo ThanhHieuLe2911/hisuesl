@@ -39,10 +39,16 @@ CREATE TABLE IF NOT EXISTS questions (
     question_text TEXT NOT NULL,
     correct_answer TEXT NOT NULL,
     options JSON,
+    explanation TEXT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_unit_id (unit_id),
     INDEX idx_question_level_unit (cefr_level, unit_id),
     FOREIGN KEY (cefr_level) REFERENCES cefr_levels(code),
     FOREIGN KEY (unit_id) REFERENCES topics(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS id_sequences (
+    seq_key  VARCHAR(32) NOT NULL PRIMARY KEY,
+    last_val INT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

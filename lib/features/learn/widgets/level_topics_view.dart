@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../../core/models/cefr_level.dart';
+import '../../auth/screens/onboarding_screen.dart';
 import '../models/topic_model.dart';
 import '../models/unit_progress.dart';
 import '../services/progress_service.dart';
@@ -49,9 +50,32 @@ class _LevelTopicsViewState extends State<LevelTopicsView> {
           return const Center(child: CircularProgressIndicator());
         final profileLevel = CefrLevel.parse(snapshot.data!.data()?['level']);
         if (profileLevel == null) {
-          return const Center(
-              child:
-                  Text('Vui lòng cập nhật trình độ trong hồ sơ để học tiếp.'));
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Vui lòng cập nhật trình độ trong hồ sơ để học tiếp.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const OnboardingScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text('Chọn trình độ ngay'),
+                  ),
+                ],
+              ),
+            ),
+          );
         }
         return _LevelContent(
           key: ValueKey('${_user!.uid}:$profileLevel'),

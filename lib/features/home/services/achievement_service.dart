@@ -22,8 +22,12 @@ class Achievement {
 }
 
 class AchievementService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  AchievementService({FirebaseFirestore? firestore, FirebaseAuth? auth})
+      : _firestore = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance;
+
+  final FirebaseFirestore _firestore;
+  final FirebaseAuth _auth;
 
   // --- DANH SÁCH THÀNH TỰU (Cấu hình tại đây) ---
   final List<Achievement> allAchievements = [
@@ -71,53 +75,102 @@ class AchievementService {
     ),
   ];
 
-  // --- HÀM KIỂM TRA VÀ NHẬN THƯỞNG ---
-  // Trả về tên các thành tựu vừa mới mở khóa để hiển thị thông báo
-  Future<List<String>> checkAndClaimAchievements(Map<String, dynamic> userData) async {
-    final user = _auth.currentUser;
-    if (user == null) return [];
+  /// Kiểm tra nhanh phía client xem có thành tựu nào đủ điều kiện nhưng chưa nhận không.
+  bool hasPendingAchievements(Map<String, dynamic> userData) {
+    final claimed = ((userData['achievements'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .toSet();
+    final streak = (userData['dayStreak'] as num?)?.toInt() ?? 0;
+    final totalPoints = (userData['totalPoints'] as num?)?.toInt() ?? 0;
+    final learnedCount = ((userData['learnedUnits'] as List?) ?? const []).length;
 
-    List<String> unlockedNames = [];
-    List<String> newClaimedIds = [];
-
-    // Lấy danh sách đã nhận (nếu chưa có thì là rỗng)
-    List<dynamic> claimedRaw = userData['achievements'] ?? [];
-    List<String> claimed = claimedRaw.map((e) => e.toString()).toList();
-
-    // Lấy thông số user
-    int streak = userData['dayStreak'] ?? 0;
-    int totalPoints = userData['totalPoints'] ?? 0;
-    List learnedUnits = userData['learnedUnits'] ?? [];
-
-    // --- LOGIC KIỂM TRA ĐIỀU KIỆN ---
-    for (var ach in allAchievements) {
-      bool isConditionMet = false;
-
-      // Check từng loại điều kiện
-      if (ach.id == 'streak_3' && streak >= 3) isConditionMet = true;
-      if (ach.id == 'streak_7' && streak >= 7) isConditionMet = true;
-      if (ach.id == 'streak_30' && streak >= 30) isConditionMet = true;
-      if (ach.id == 'points_1000' && totalPoints >= 1000) isConditionMet = true;
-      if (ach.id == 'rank_pro' && totalPoints >= 2000) isConditionMet = true;
-      if (ach.id == 'learned_5' && learnedUnits.length >= 5) isConditionMet = true;
-
-      // Nếu đạt điều kiện VÀ CHƯA NHẬN -> Thêm vào danh sách cần update
-      if (isConditionMet && !claimed.contains(ach.id)) {
-        newClaimedIds.add(ach.id);
-        unlockedNames.add(ach.title);
+    for (final ach in allAchievements) {
+      if (!claimed.contains(ach.id) &&
+          _isMet(ach.id, streak, totalPoints, learnedCount)) {
+        return true;
       }
     }
+    return false;
+  }
 
-    // --- NẾU CÓ THÀNH TỰU MỚI -> UPDATE FIRESTORE ---
-    if (newClaimedIds.isNotEmpty) {
-      int totalReward = newClaimedIds.length * 500; // Mỗi cái 500 điểm
-
-      await _firestore.collection('users').doc(user.uid).update({
-        'achievements': FieldValue.arrayUnion(newClaimedIds), // Thêm ID vào mảng đã nhận
-        'points': FieldValue.increment(totalReward),          // Cộng điểm tiêu
-        'totalPoints': FieldValue.increment(totalReward),     // Cộng điểm rank
-      });
+  bool _isMet(String id, int streak, int totalPoints, int learnedCount) {
+    switch (id) {
+      case 'streak_3':
+        return streak >= 3;
+      case 'streak_7':
+        return streak >= 7;
+      case 'streak_30':
+        return streak >= 30;
+      case 'points_1000':
+        return totalPoints >= 1000;
+      case 'rank_pro':
+        return totalPoints >= 2000;
+      case 'learned_5':
+        return learnedCount >= 5;
+      default:
+        return false;
     }
+  }
+
+  /// Kiểm tra & cộng thưởng thành tựu bằng Firestore Transaction để chống cộng trùng
+  /// kể cả khi nhiều luồng/màn hình gọi đồng thời.
+  Future<List<String>> checkAndClaimAchievements(
+      Map<String, dynamic> userData) async {
+    final user = _auth.currentUser;
+    if (user == null) return [];
+    if (!hasPendingAchievements(userData)) return [];
+
+    final userRef = _firestore.collection('users').doc(user.uid);
+    final leaderboardRef = _firestore.collection('leaderboard').doc(user.uid);
+
+    final unlockedNames = <String>[];
+
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(userRef);
+      if (!snap.exists) return;
+      final fresh = snap.data() ?? <String, dynamic>{};
+
+      final claimed = ((fresh['achievements'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .toSet();
+      final streak = (fresh['dayStreak'] as num?)?.toInt() ?? 0;
+      final totalPoints = (fresh['totalPoints'] as num?)?.toInt() ?? 0;
+      final learnedCount =
+          ((fresh['learnedUnits'] as List?) ?? const []).length;
+
+      final newClaimedIds = <String>[];
+      int totalReward = 0;
+
+      for (final ach in allAchievements) {
+        if (!claimed.contains(ach.id) &&
+            _isMet(ach.id, streak, totalPoints, learnedCount)) {
+          newClaimedIds.add(ach.id);
+          unlockedNames.add(ach.title);
+          totalReward += ach.rewardPoints;
+        }
+      }
+
+      if (newClaimedIds.isEmpty) return;
+
+      tx.update(userRef, {
+        'achievements': FieldValue.arrayUnion(newClaimedIds),
+        'points': FieldValue.increment(totalReward),
+        'totalPoints': FieldValue.increment(totalReward),
+      });
+
+      final name = (fresh['name'] as String?) ?? 'Người học HisuESL';
+      tx.set(
+        leaderboardRef,
+        {
+          'uid': user.uid,
+          'name': name.isEmpty ? 'Người học HisuESL' : name,
+          'totalPoints': totalPoints + totalReward,
+          'dayStreak': streak,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    });
 
     return unlockedNames;
   }

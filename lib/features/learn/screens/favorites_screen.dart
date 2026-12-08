@@ -14,11 +14,13 @@ class FavoritesScreen extends StatefulWidget {
 }
 
 class _FavoritesScreenState extends State<FavoritesScreen> {
+  final VocabService _vocabService = VocabService();
   late Future<List<TopicModel>> _topicsFuture = TopicService().getAllTopics();
+  late final Stream<List<String>> _favIdsStream =
+      _vocabService.getFavoriteVocabIds();
 
   @override
   Widget build(BuildContext context) {
-    final VocabService vocabService = VocabService();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -48,10 +50,16 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           if (!topicsSnapshot.hasData)
             return const Center(child: CircularProgressIndicator());
           return StreamBuilder<List<String>>(
-            stream: vocabService.getFavoriteVocabIds(),
+            stream: _favIdsStream,
             builder: (context, snapshot) {
-              if (!snapshot.hasData)
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text('Không tải được danh sách từ yêu thích.'),
+                );
+              }
+              if (!snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
+              }
 
               final favIds = snapshot.data!;
               if (favIds.isEmpty) {

@@ -1,12 +1,22 @@
 RewriteEngine On
 
+# Pass Authorization header to PHP (required on Apache CGI/FastCGI for Firebase ID Token)
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+
 # Configuration, backups and CLI tools are never web endpoints.
 RewriteRule (^|/)\. - [F,L]
 RewriteRule ^(config|services|models|controllers|scripts|tests|sql|storage|data)(/|$) - [F,L]
 RewriteRule ^admin/(includes|partials)(/|$) - [F,L]
 RewriteRule ^dev_router\.php$ - [F,L]
 
-# Nếu file tồn tại → phục vụ trực tiếp (CSS, JS, hình ảnh)
+# Security headers for static/PHP responses
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "same-origin"
+</IfModule>
+
+# Nếu file tồn tại → phục vụ trực tiếp (CSS, JS, hình ảnh trong uploads/avatars)
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 

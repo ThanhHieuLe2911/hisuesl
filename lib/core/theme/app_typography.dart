@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
+import '../../widgets/ipa_text.dart';
 
 /// Design Token: Typography System
 ///
@@ -209,12 +210,11 @@ class AppTypography {
     height: 1.0,
   );
 
-  static TextStyle vocabPronunciation({Color? color}) => TextStyle(
-    fontSize: 22,
-    fontWeight: FontWeight.normal,
-    fontStyle: FontStyle.italic,
-    color: color ?? Colors.grey,
-    height: 1.0,
+  static TextStyle vocabPronunciation({Color? color}) => IpaText.ipaStyle(
+    fontSize: 18,
+    fontWeight: FontWeight.w500,
+    color: color ?? Colors.blueGrey.shade600,
+    height: 1.2,
   );
 
   static TextStyle vocabExample({Color? color}) => _dongle(

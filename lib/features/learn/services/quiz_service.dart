@@ -2,6 +2,43 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/models/cefr_level.dart';
 import '../models/unit_progress.dart';
+import 'api_service.dart';
+
+class QuizCheckResult {
+  final String questionId;
+  final bool isCorrect;
+  final dynamic correctAnswer;
+  final String displayAnswer;
+  final String explanation;
+
+  const QuizCheckResult({
+    required this.questionId,
+    required this.isCorrect,
+    required this.correctAnswer,
+    required this.displayAnswer,
+    required this.explanation,
+  });
+}
+
+class QuizSubmitResult {
+  final int correctCount;
+  final int totalQuestions;
+  final double accuracy;
+  final bool passed;
+  final int pointsEarned;
+  final int maxStreak;
+  final bool alreadySubmitted;
+
+  const QuizSubmitResult({
+    required this.correctCount,
+    required this.totalQuestions,
+    required this.accuracy,
+    required this.passed,
+    required this.pointsEarned,
+    required this.maxStreak,
+    this.alreadySubmitted = false,
+  });
+}
 
 class QuizService {
   QuizService({FirebaseFirestore? firestore, FirebaseAuth? auth})
@@ -9,6 +46,65 @@ class QuizService {
         _auth = auth ?? FirebaseAuth.instance;
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+
+  /// Checks a single question answer against the PHP backend (`POST /api/quiz/check`)
+  /// so `correct_answer` never needs to be exposed in `GET /api/questions`.
+  Future<QuizCheckResult> checkAnswer(String questionId, dynamic answer) async {
+    final res = await ApiService.post(
+      'quiz/check',
+      {
+        'question_id': questionId,
+        'answer': answer,
+      },
+      auth: true,
+    );
+    if (res['success'] != true || res['data'] is! Map<String, dynamic>) {
+      throw Exception(res['error']?.toString() ??
+          'Không kiểm tra được đáp án. Kiểm tra kết nối máy chủ.');
+    }
+    final data = res['data'] as Map<String, dynamic>;
+    return QuizCheckResult(
+      questionId: data['question_id']?.toString() ?? questionId,
+      isCorrect: data['is_correct'] == true,
+      correctAnswer: data['correct_answer'],
+      displayAnswer: data['display_answer']?.toString() ?? '',
+      explanation: data['explanation']?.toString() ?? '',
+    );
+  }
+
+  /// Submits the full attempt to `POST /api/quiz/submit` for authoritative grading,
+  /// mistake/SRS logging (`user_mistakes`), and daily analytics (`learning_stats`).
+  Future<QuizSubmitResult> submitQuizToServer({
+    required String attemptId,
+    required int unitId,
+    required String level,
+    required List<Map<String, dynamic>> answers,
+  }) async {
+    final res = await ApiService.post(
+      'quiz/submit',
+      {
+        'attempt_id': attemptId,
+        'unit_id': unitId,
+        'cefr_level': CefrLevel.require(level),
+        'answers': answers,
+      },
+      auth: true,
+    );
+    if (res['success'] != true || res['data'] is! Map<String, dynamic>) {
+      throw Exception(res['error']?.toString() ??
+          'Không nộp được bài lên máy chủ. Vui lòng thử lại.');
+    }
+    final data = res['data'] as Map<String, dynamic>;
+    return QuizSubmitResult(
+      correctCount: (data['correct_count'] as num?)?.toInt() ?? 0,
+      totalQuestions: (data['total_questions'] as num?)?.toInt() ?? answers.length,
+      accuracy: (data['accuracy'] as num?)?.toDouble() ?? 0.0,
+      passed: data['passed'] == true,
+      pointsEarned: (data['points_earned'] as num?)?.toInt() ?? 0,
+      maxStreak: (data['max_streak'] as num?)?.toInt() ?? 0,
+      alreadySubmitted: data['already_submitted'] == true,
+    );
+  }
 
   // 1. Kiểm tra Tim trước khi vào thi & Đồng bộ tim
   Future<bool> checkHeartAvailability() async {
@@ -20,7 +116,6 @@ class QuizService {
 
     int currentHearts = doc.data()?['hearts'] ?? 0;
 
-    // Tự động đồng bộ tim nếu có thời gian chờ offline
     if (currentHearts < 5) {
       currentHearts = await _calculateRegeneratedHearts(doc);
     }
@@ -43,14 +138,16 @@ class QuizService {
       int newHearts = (hearts + heartsRecovered).clamp(0, 5);
       await _firestore.collection('users').doc(doc.id).update({
         'hearts': newHearts,
-        'lastHeartUpdate': newHearts < 5 ? DateTime.now() : null
+        'lastHeartUpdate': newHearts < 5
+            ? lastUpdate.toDate().add(Duration(minutes: heartsRecovered * 10))
+            : null,
       });
       return newHearts;
     }
     return hearts;
   }
 
-  // 3. HÀM QUAN TRỌNG: Hồi 1 tim khi đồng hồ đếm ngược về 0
+  // 3. Hồi 1 tim khi đồng hồ đếm ngược về 0
   Future<void> regenerateOneHeart() async {
     final user = _auth.currentUser;
     if (user == null) return;
@@ -67,8 +164,7 @@ class QuizService {
         int nextHearts = currentHearts + 1;
         transaction.update(docRef, {
           'hearts': nextHearts,
-          // Nếu vẫn chưa đủ 5 tim, reset mốc 10 phút mới ngay lập tức
-          'lastHeartUpdate': nextHearts < 5 ? DateTime.now() : null
+          'lastHeartUpdate': nextHearts < 5 ? DateTime.now() : null,
         });
       }
     });
@@ -89,40 +185,34 @@ class QuizService {
         int currentPoints = snapshot.data()?['points'] ?? 0;
         int currentHearts = snapshot.data()?['hearts'] ?? 0;
 
-        // Kiểm tra Max Tim
         if (currentHearts >= 5) {
-          return "Tim đã đầy rồi!";
+          return "Tim đã đầy rồi (5/5)!";
         }
-
-        // Kiểm tra Điểm
+        final int missingHearts = 5 - currentHearts;
+        if (amount > missingHearts) {
+          return "Bạn chỉ thiếu $missingHearts tim (tối đa 5 tim). Hãy chọn gói nhỏ hơn để không lãng phí điểm!";
+        }
         if (currentPoints < cost) {
           return "Bạn chưa đủ điểm!";
         }
 
-        // Tính toán
         int newHearts = (currentHearts + amount).clamp(0, 5);
         int newPoints = currentPoints - cost;
 
-        // --- LOGIC BẢO LƯU THỜI GIAN ---
-        // Lấy mốc thời gian cũ
         dynamic lastHeartUpdate = snapshot.data()?['lastHeartUpdate'];
-
-        // Nếu sau khi mua tim vẫn < 5: Giữ nguyên mốc cũ (để đồng hồ chạy tiếp)
-        // Trừ khi mốc cũ là null (trường hợp lạ) thì mới set now
         if (newHearts < 5) {
           lastHeartUpdate ??= DateTime.now();
         } else {
-          // Nếu tim đầy (>=5): Xóa mốc thời gian
           lastHeartUpdate = null;
         }
 
         transaction.update(docRef, {
           'points': newPoints,
           'hearts': newHearts,
-          'lastHeartUpdate': lastHeartUpdate
+          'lastHeartUpdate': lastHeartUpdate,
         });
 
-        return "success"; // Trả về chuỗi success để UI biết là thành công
+        return "success";
       });
     } catch (e) {
       return "Giao dịch thất bại: $e";
@@ -137,7 +227,7 @@ class QuizService {
     if (doc.exists) await _calculateRegeneratedHearts(doc);
   }
 
-  // 6. Trừ tim (Khi trả lời sai)
+  // 6. Trừ tim (Khi trả lời sai) — bảo lưu mốc hồi tim nếu đang hồi dở
   Future<void> deductHeart() async {
     final user = _auth.currentUser;
     if (user == null) return;
@@ -147,22 +237,25 @@ class QuizService {
       final snapshot = await transaction.get(docRef);
       int currentHearts = snapshot.data()?['hearts'] ?? 0;
       if (currentHearts > 0) {
+        final existingTimer = snapshot.data()?['lastHeartUpdate'];
         transaction.update(docRef, {
           'hearts': currentHearts - 1,
-          'lastHeartUpdate': DateTime.now(), // Bắt đầu đếm 10 phút từ đây
+          'lastHeartUpdate': existingTimer ?? DateTime.now(),
         });
       }
     });
   }
 
-  // 7. Kết thúc bài thi: Cộng điểm & Streak (ĐÃ CẬP NHẬT LOGIC LEADERBOARD)
-  Future<void> finishQuiz(
+  // 7. Kết thúc bài thi: chấm điểm authoritative phía server (nếu có submittedAnswers),
+  // lưu unitProgress + quizAttempts + points/streak + đồng bộ public leaderboard
+  Future<QuizSubmitResult> finishQuiz(
     int pointsEarned,
     int unitId, {
     required String level,
     required int correctCount,
     required int totalQuestions,
     required String attemptId,
+    List<Map<String, dynamic>>? submittedAnswers,
   }) async {
     final code = CefrLevel.require(level);
     if (totalQuestions < 1 ||
@@ -175,13 +268,35 @@ class QuizService {
     }
     final user = _auth.currentUser;
     if (user == null) throw StateError('Vui lòng đăng nhập.');
+
+    int finalPoints = pointsEarned;
+    int finalCorrect = correctCount;
+    int finalTotal = totalQuestions;
+    int finalMaxStreak = 0;
+
+    if (submittedAnswers != null && submittedAnswers.isNotEmpty) {
+      final serverRes = await submitQuizToServer(
+        attemptId: attemptId,
+        unitId: unitId,
+        level: code,
+        answers: submittedAnswers,
+      );
+      finalPoints = serverRes.pointsEarned;
+      finalCorrect = serverRes.correctCount;
+      finalTotal = serverRes.totalQuestions;
+      finalMaxStreak = serverRes.maxStreak;
+    }
+
     final docRef = _firestore.collection('users').doc(user.uid);
     final progressRef = docRef
         .collection('unitProgress')
         .doc(UnitProgress.documentId(unitId, code));
     final attemptRef = docRef.collection('quizAttempts').doc(attemptId);
+    final leaderboardRef = _firestore.collection('leaderboard').doc(user.uid);
 
     final now = DateTime.now();
+    final accuracy = finalCorrect / finalTotal;
+    final passed = accuracy >= 0.7;
 
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(docRef);
@@ -189,7 +304,7 @@ class QuizService {
       final attempt = await transaction.get(attemptRef);
       if (attempt.exists) return;
       if (!snapshot.exists) throw StateError('Không tìm thấy hồ sơ học tập.');
-      final accuracy = correctCount / totalQuestions;
+
       final previousBest =
           (progress.data()?['bestAccuracy'] as num?)?.toDouble() ?? 0;
       transaction.set(
@@ -198,8 +313,7 @@ class QuizService {
             ...?progress.data(),
             'topicId': unitId,
             'cefrLevel': code,
-            'quizPassed':
-                progress.data()?['quizPassed'] == true || accuracy >= 0.7,
+            'quizPassed': progress.data()?['quizPassed'] == true || passed,
             'bestAccuracy': accuracy > previousBest ? accuracy : previousBest,
             'lastAccuracy': accuracy,
             'lastQuizAt': FieldValue.serverTimestamp(),
@@ -208,38 +322,31 @@ class QuizService {
       transaction.set(attemptRef, {
         'topicId': unitId,
         'cefrLevel': code,
-        'correctCount': correctCount,
-        'totalQuestions': totalQuestions,
-        'pointsEarned': pointsEarned,
+        'correctCount': finalCorrect,
+        'totalQuestions': finalTotal,
+        'pointsEarned': finalPoints,
         'completedAt': FieldValue.serverTimestamp(),
       });
 
       final data = snapshot.data() as Map<String, dynamic>;
-      int currentPoints = data['points'] ?? 0;
-      // Lấy tổng điểm tích lũy (nếu chưa có thì bằng 0)
-      int totalPoints = data['totalPoints'] ?? 0;
-      int currentStreak = data['dayStreak'] ?? 0;
+      int currentPoints = (data['points'] as num?)?.toInt() ?? 0;
+      int totalPoints = (data['totalPoints'] as num?)?.toInt() ?? 0;
+      int currentStreak = (data['dayStreak'] as num?)?.toInt() ?? 0;
 
-      // Lấy ngày học cuối (Convert sang Local để khớp với giờ điện thoại)
       Timestamp? lastLearnTs = data['lastLearnDate'];
       DateTime? lastLearnDate = lastLearnTs?.toDate().toLocal();
 
-      // Tính toán Streak mới
       int newStreak = currentStreak;
-
       if (lastLearnDate == null) {
-        // Trường hợp học bài đầu tiên trong đời
         newStreak = 1;
       } else {
-        // So sánh theo ngày lịch (bỏ qua giờ phút giây)
         final todayDate = DateTime(now.year, now.month, now.day);
         final lastDate = DateTime(
             lastLearnDate.year, lastLearnDate.month, lastLearnDate.day);
-
         final difference = todayDate.difference(lastDate).inDays;
 
-        if (difference == 0) {
-          newStreak = currentStreak;
+        if (difference <= 0) {
+          newStreak = currentStreak > 0 ? currentStreak : 1;
         } else if (difference == 1) {
           newStreak = currentStreak + 1;
         } else {
@@ -247,13 +354,40 @@ class QuizService {
         }
       }
 
-      transaction.update(docRef, {
-        'points': currentPoints + pointsEarned, // Điểm tiêu xài
-        'totalPoints': totalPoints + pointsEarned, // Điểm tích lũy (đua top)
+      final nextTotalPoints = totalPoints + finalPoints;
+      final userUpdate = <String, dynamic>{
+        'points': currentPoints + finalPoints,
+        'totalPoints': nextTotalPoints,
         'dayStreak': newStreak,
         'lastLearnDate': now,
-        'learnedUnits': FieldValue.arrayUnion([unitId]),
-      });
+      };
+      if (passed) {
+        userUpdate['learnedUnits'] = FieldValue.arrayUnion([unitId]);
+      }
+      transaction.update(docRef, userUpdate);
+
+      // Keep public leaderboard collection synced atomically without leaking PII
+      final lbPayload = <String, dynamic>{
+        'uid': user.uid,
+        'name': (data['name'] as String?) ?? 'Người học HisuESL',
+        'totalPoints': nextTotalPoints,
+        'dayStreak': newStreak,
+        'level': code,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      if (data['avatarUrl'] != null) {
+        lbPayload['avatarUrl'] = data['avatarUrl'];
+      }
+      transaction.set(leaderboardRef, lbPayload, SetOptions(merge: true));
     });
+
+    return QuizSubmitResult(
+      correctCount: finalCorrect,
+      totalQuestions: finalTotal,
+      accuracy: accuracy,
+      passed: passed,
+      pointsEarned: finalPoints,
+      maxStreak: finalMaxStreak,
+    );
   }
 }

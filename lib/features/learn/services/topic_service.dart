@@ -46,7 +46,9 @@ class TopicService {
     level = CefrLevel.require(level);
     final result = await ApiService.get('topics?id=$id&level=$level');
     if (result['success'] != true || result['isList'] != false) {
-      if (result['error'] == 'HTTP 404') return null;
+      if (result['statusCode'] == 404 || result['error'] == 'HTTP 404') {
+        return null;
+      }
       throw Exception('Không tải được chủ đề: ${result['error']}');
     }
     final json = result['data'] as Map<String, dynamic>;

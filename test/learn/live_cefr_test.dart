@@ -53,6 +53,11 @@ void main() {
           expect(topic.vocabularies.length, greaterThanOrEqualTo(15));
           expect(topic.vocabularyCount, topic.vocabularies.length);
           expect(topic.vocabularies.every((v) => v.cefrLevel == level), isTrue);
+          expect(
+            topic.vocabularies.every((v) => v.pronunciation.trim().isNotEmpty),
+            isTrue,
+            reason: 'all 566 normalized vocabularies must include IPA',
+          );
           idsByLevel[level]!.addAll(topic.vocabularies.map((v) => v.id));
           final questions = await QuestionService()
               .getQuestionsByUnit(topic.id, level: level);
@@ -61,32 +66,29 @@ void main() {
           expect(questions.map((q) => q.type).toSet(),
               QuestionType.values.toSet());
           for (final q in questions) {
-            if (q.type == QuestionType.multipleChoice ||
-                q.type == QuestionType.listening) {
-              expect(q.options, contains(q.correctAnswer));
-            } else if (q.type == QuestionType.arrange) {
-              final available = List<String>.from(q.options!);
-              for (final token in q.correctAnswer as List) {
-                expect(available.remove(token), isTrue,
-                    reason: 'arrange chips must reproduce the stored answer');
-              }
-            } else {
+            // Public API hides correct_answer for anti-cheat grading on server
+            expect(q.correctAnswer, isNull);
+            if (q.type == QuestionType.typing) {
               expect(q.options, isNull);
+            } else {
+              expect(q.options, isNotNull);
+              expect(q.options!.length, greaterThanOrEqualTo(2));
             }
           }
         }
       }
-      for (final a in CefrLevel.codes)
+      for (final a in CefrLevel.codes) {
         for (final b in CefrLevel.codes) {
-          if (a != b)
+          if (a != b) {
             expect(idsByLevel[a]!.intersection(idsByLevel[b]!), isEmpty);
+          }
         }
-      // Favorites retain access to pending old IDs as well as all four levels.
+      }
+      // All vocabularies have standardized ordered IDs and explicit CEFR levels (0 NULL drafts)
       final all = await TopicService().getAllTopics();
-      expect(
-          all.expand((t) => t.vocabularies).any((v) => v.id == 'v1_1'), isTrue);
-      expect(all.expand((t) => t.vocabularies).any((v) => v.cefrLevel == null),
-          isTrue);
+      final allVocabs = all.expand((t) => t.vocabularies).toList();
+      expect(allVocabs.any((v) => v.id == 'v1_A1_01'), isTrue);
+      expect(allVocabs.every((v) => v.cefrLevel != null), isTrue);
     } finally {
       server?.kill();
       if (server != null) await server.exitCode;

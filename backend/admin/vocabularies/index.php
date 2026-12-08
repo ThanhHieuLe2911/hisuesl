@@ -14,7 +14,9 @@ $offset     = ($page - 1) * $perPage;
 $where = "WHERE 1=1";
 $params = [];
 $levelFilter = queryText('level');
-if ($levelFilter !== '') {
+if ($levelFilter === 'unclassified') {
+    $where .= " AND v.cefr_level IS NULL";
+} elseif ($levelFilter !== '') {
     try { $levelFilter = ContentRules::cefrLevel($levelFilter); }
     catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
     $where .= " AND v.cefr_level = ?";
@@ -45,7 +47,7 @@ $sql = "SELECT v.*, t.title AS unit_title
     FROM vocabularies v
     LEFT JOIN topics t ON v.unit_id = t.id
     $where
-    ORDER BY v.unit_id, v.id ASC
+    ORDER BY v.unit_id ASC, FIELD(v.cefr_level, 'A1', 'A2', 'B1', 'B2') ASC, v.id ASC
     LIMIT $perPage OFFSET $offset";
 $stmt = $db->prepare($sql);
 $stmt->execute($params);
@@ -120,20 +122,21 @@ include __DIR__ . '/../partials/header.php';
                 <?php
                 $typeClass = match($v['type']) {
                     'noun' => 'badge-info',
-                    'verb' => 'badge-danger',
+                    'verb', 'verb/noun' => 'badge-danger',
                     'adj' => 'badge-success',
                     'adv' => 'badge-warning',
                     'phrase' => 'badge-accent',
                     default => 'badge-accent',
                 };
+                $typeLabel = ContentRules::VOCAB_TYPES[$v['type']] ?? ($v['type'] ?? '-');
                 ?>
                 <tr>
-                    <td><?= htmlspecialchars($v['cefr_level'] ?? 'Chờ đối chiếu') ?></td>
-                    <td><strong><?= $v['id'] ?></strong></td>
+                    <td><span class="badge badge-info"><?= htmlspecialchars($v['cefr_level'] ?? '-') ?></span></td>
+                    <td><strong><?= htmlspecialchars($v['id']) ?></strong></td>
                     <td><div style="font-weight:600;"><?= htmlspecialchars($v['word']) ?></div></td>
                     <td><?= htmlspecialchars($v['meaning']) ?></td>
-                    <td><span class="text-muted" style="font-style:italic;"><?= htmlspecialchars($v['pronunciation'] ?? '-') ?></span></td>
-                    <td><span class="badge <?= $typeClass ?>"><?= htmlspecialchars($v['type'] ?? '-' ) ?></span></td>
+                    <td><span class="text-muted" style="font-style:italic;"><?= htmlspecialchars($v['pronunciation'] ?: '-') ?></span></td>
+                    <td><span class="badge <?= $typeClass ?>"><?= htmlspecialchars($typeLabel) ?></span></td>
                     <td><span class="text-muted"><?= htmlspecialchars($v['unit_title'] ?? '-') ?></span></td>
                     <td>
                         <div class="btn-group" style="justify-content:center;">

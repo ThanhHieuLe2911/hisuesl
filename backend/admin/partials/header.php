@@ -11,7 +11,6 @@
 <body>
     <div class="admin-layout">
         <?php
-// Flash messages
 $flashSuccess = $_SESSION['flash_success'] ?? null;
 $flashError = $_SESSION['flash_error'] ?? null;
 unset($_SESSION['flash_success'], $_SESSION['flash_error']);
@@ -35,14 +34,17 @@ unset($_SESSION['flash_success'], $_SESSION['flash_error']);
                     <?php endif; ?>
                 </div>
                 <div class="header-right">
-                    <div class="admin-info">
+                    <a href="<?= htmlspecialchars(adminUrl('account.php')) ?>" class="admin-info" style="text-decoration:none;color:inherit;" title="Cài đặt tài khoản">
                         <i class="ri-user-settings-line"></i>
                         <span><?= htmlspecialchars($_SESSION['admin_username'] ?? 'Admin') ?></span>
-                    </div>
-                    <a href="<?= htmlspecialchars(adminUrl('logout.php')) ?>" class="btn-logout" title="Đăng xuất">
-                        <i class="ri-logout-box-r-line"></i>
-                        <span>Đăng xuất</span>
                     </a>
+                    <form method="POST" action="<?= htmlspecialchars(adminUrl('logout.php')) ?>" style="display:inline;">
+                        <?= csrfField() ?>
+                        <button type="submit" class="btn-logout" title="Đăng xuất" style="cursor:pointer;font:inherit;">
+                            <i class="ri-logout-box-r-line"></i>
+                            <span>Đăng xuất</span>
+                        </button>
+                    </form>
                 </div>
             </header>
             <div class="content-body">

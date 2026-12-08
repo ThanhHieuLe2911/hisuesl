@@ -3,33 +3,77 @@ require_once __DIR__ . '/includes/session.php';
 require_once __DIR__ . '/../config/database.php';
 
 $error = '';
-$success = false;
+$flashError = $_SESSION['flash_error'] ?? null;
+unset($_SESSION['flash_error']);
+if ($flashError) $error = $flashError;
 
 if (isset($_SESSION['admin_id'])) {
     header('Location: index.php');
     exit;
 }
 
+$hasLockTable = tableExists($db, 'admin_login_attempts');
+$ip = substr(trim((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1')), 0, 45);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
 
-    if (empty($username) || empty($password)) {
+    if ($username === '' || $password === '') {
         $error = 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.';
     } else {
-        $stmt = $db->prepare("SELECT * FROM admin_users WHERE username = ?");
-        $stmt->execute([$username]);
-        $admin = $stmt->fetch(PDO::FETCH_ASSOC);
+        $locked = false;
+        if ($hasLockTable) {
+            $lStmt = $db->prepare('SELECT attempts, TIMESTAMPDIFF(SECOND, NOW(), locked_until) AS lock_rem FROM admin_login_attempts WHERE ip_address = ? AND username = ?');
+            $lStmt->execute([$ip, strtolower($username)]);
+            $attemptRow = $lStmt->fetch();
+            if ($attemptRow && (int) ($attemptRow['lock_rem'] ?? 0) > 0) {
+                $mins = (int) ceil(((int) $attemptRow['lock_rem']) / 60);
+                $error = "Tài khoản tạm khóa đăng nhập do nhập sai quá nhiều lần. Thử lại sau {$mins} phút.";
+                $locked = true;
+            }
+        }
 
-        if ($admin && password_verify($password, $admin['password'])) {
-            session_regenerate_id(true);
-            $_SESSION['admin_id'] = $admin['id'];
-            $_SESSION['admin_username'] = $admin['username'];
-            header('Location: index.php');
-            exit;
-        } else {
-            $error = 'Sai tên đăng nhập hoặc mật khẩu.';
+        if (!$locked) {
+            $stmt = $db->prepare('SELECT * FROM admin_users WHERE username = ?');
+            $stmt->execute([$username]);
+            $admin = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            $isActive = !array_key_exists('is_active', $admin ?: []) || (int) $admin['is_active'] === 1;
+
+            if ($admin && $isActive && password_verify($password, $admin['password'])) {
+                if ($hasLockTable) {
+                    $db->prepare('DELETE FROM admin_login_attempts WHERE ip_address = ? AND username = ?')
+                        ->execute([$ip, strtolower($username)]);
+                }
+                if (array_key_exists('last_login_at', $admin)) {
+                    $db->prepare('UPDATE admin_users SET last_login_at = NOW() WHERE id = ?')->execute([$admin['id']]);
+                }
+                session_regenerate_id(true);
+                $_SESSION['admin_id'] = (int) $admin['id'];
+                $_SESSION['admin_username'] = $admin['username'];
+                $_SESSION['admin_role'] = $admin['role'] ?? 'super_admin';
+                $_SESSION['last_activity'] = time();
+                header('Location: index.php');
+                exit;
+            } else {
+                if ($hasLockTable) {
+                    $db->prepare('INSERT INTO admin_login_attempts (ip_address, username, attempts, locked_until)
+                        VALUES (?, ?, 1, NULL)
+                        ON DUPLICATE KEY UPDATE
+                            attempts = CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE attempts + 1 END,
+                            locked_until = CASE
+                                WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE attempts + 1 END) >= 5
+                                THEN DATE_ADD(NOW(), INTERVAL 15 MINUTE)
+                                ELSE NULL
+                            END')
+                        ->execute([$ip, strtolower($username)]);
+                }
+                $error = ($admin && !$isActive)
+                    ? 'Tài khoản quản trị này đã bị vô hiệu hóa.'
+                    : 'Sai tên đăng nhập hoặc mật khẩu.';
+            }
         }
     }
 }
@@ -71,12 +115,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .login-logo i { font-size: 40px; color: #6c5ce7; }
         .login-logo span { font-size: 28px; font-weight: 700; color: #2d3436; }
         .login-logo small { display: block; font-size: 13px; color: #636e72; font-weight: 400; margin-top: 2px; }
-
         .form-group { margin-bottom: 20px; text-align: left; }
         .form-group label { display: block; margin-bottom: 8px; font-weight: 600; color: #2d3436; font-size: 14px; }
-        .input-wrapper {
-            position: relative;
-        }
+        .input-wrapper { position: relative; }
         .input-wrapper i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #b2bec3; font-size: 18px; }
         .form-group input {
             width: 100%;
@@ -93,7 +134,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         .form-group input:focus + i,
         .input-wrapper:hover i { color: #6c5ce7; }
-
         .btn-login {
             width: 100%;
             padding: 15px;
@@ -112,8 +152,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             transform: translateY(-2px);
             box-shadow: 0 8px 25px rgba(108, 92, 231, 0.4);
         }
-        .btn-login:active { transform: translateY(0); }
-
         .alert {
             padding: 14px 16px;
             border-radius: 10px;
@@ -121,20 +159,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             font-size: 14px;
             text-align: left;
         }
-        .alert-error {
-            background: #fff5f5;
-            color: #c0392b;
-            border: 1px solid #fab1a0;
-        }
+        .alert-error { background: #fff5f5; color: #c0392b; border: 1px solid #fab1a0; }
         .alert-error i { margin-right: 8px; }
-
-        .forgot-link {
-            margin-top: 20px;
-            font-size: 13px;
-            color: #636e72;
-        }
-        .forgot-link a { color: #6c5ce7; text-decoration: none; }
-        .forgot-link a:hover { text-decoration: underline; }
+        .forgot-link { margin-top: 20px; font-size: 13px; color: #636e72; }
     </style>
 </head>
 <body>
@@ -175,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </form>
 
         <p class="forgot-link">
-            <a href="mailto:developer@hisuesl.local">Liên hệ developer nếu quên mật khẩu</a>
+            Bảo vệ chống dò mật khẩu tự động (tối đa 5 lần sai).
         </p>
     </div>
 </body>

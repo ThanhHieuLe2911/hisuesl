@@ -21,54 +21,62 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmPassCtrl = TextEditingController();
   bool _isLoading = false;
 
-  // --- LOGIC GỬI OTP THAY VÌ TẠO TÀI KHOẢN NGAY ---
-  void _handleRegister() async {
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    _confirmPassCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleRegister() async {
     FocusScope.of(context).unfocus();
 
-    if (_nameCtrl.text.trim().isEmpty) {
+    final name = _nameCtrl.text.trim();
+    final email = _emailCtrl.text.trim();
+    final pass = _passCtrl.text;
+
+    if (name.isEmpty) {
       CustomSnackBar.error(context, "Vui lòng nhập tên của bạn!");
       return;
     }
-    if (_emailCtrl.text.trim().isEmpty || !_emailCtrl.text.contains("@")) {
+    if (email.isEmpty || !email.contains("@") || !email.contains(".")) {
       CustomSnackBar.error(context, "Email không hợp lệ!");
       return;
     }
-    if (_passCtrl.text.length < 6) {
+    if (pass.length < 6) {
       CustomSnackBar.error(context, "Mật khẩu phải từ 6 ký tự!");
       return;
     }
-    if (_passCtrl.text != _confirmPassCtrl.text) {
+    if (pass != _confirmPassCtrl.text) {
       CustomSnackBar.error(context, "Mật khẩu không khớp!");
       return;
     }
 
     setState(() => _isLoading = true);
-
-    String otpCode = OtpService.generateOtp();
-    bool isSent = await OtpService.sendOtpEmail(_emailCtrl.text.trim(), otpCode);
-
+    final result = await OtpService.sendOtp(email);
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (isSent && mounted) {
-      CustomSnackBar.success(context, "Đã gửi mã OTP đến email của bạn!");
-
+    if (result.success) {
+      CustomSnackBar.success(context, result.message);
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => OtpScreen(
-            email: _emailCtrl.text.trim(),
-            password: _passCtrl.text.trim(),
-            name: _nameCtrl.text.trim(),
-            actualOtp: otpCode,
+            email: email,
+            password: pass,
+            name: name,
+            initialCooldown: result.resendCooldown,
           ),
         ),
       );
-    } else if (mounted) {
-      CustomSnackBar.error(context, "Không thể gửi email OTP. Vui lòng kiểm tra lại email!");
+    } else {
+      CustomSnackBar.error(context, result.message);
     }
   }
 
-  // --- UI DƯỚI NÀY GIỮ NGUYÊN 100% CỦA BẠN ---
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -88,15 +96,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
             const SizedBox(height: 10),
             Text(
               "Tạo tài khoản mới",
-              style: GoogleFonts.dongle(fontSize: 48, fontWeight: FontWeight.bold, color: AppColors.textMain, height: 1.0),
+              style: GoogleFonts.dongle(
+                  fontSize: 48,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textMain,
+                  height: 1.0),
               textAlign: TextAlign.center,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10.0),
               child: Text(
                 "Bắt đầu hành trình học tập ngay thôi!",
-                textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.dongle(fontSize: 24, color: AppColors.textLight, height: 1.0),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.dongle(
+                    fontSize: 24, color: AppColors.textLight, height: 1.0),
               ),
             ),
             const SizedBox(height: 30),
@@ -133,10 +148,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text("Đã có tài khoản? ", style: GoogleFonts.dongle(fontSize: 24, color: AppColors.textLight)),
+                Text("Đã có tài khoản? ",
+                    style: GoogleFonts.dongle(
+                        fontSize: 24, color: AppColors.textLight)),
                 GestureDetector(
-                  onTap: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
-                  child: Text("Đăng nhập", style: GoogleFonts.dongle(fontSize: 24, color: AppColors.primary, fontWeight: FontWeight.bold)),
+                  onTap: () => Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const LoginScreen())),
+                  child: Text("Đăng nhập",
+                      style: GoogleFonts.dongle(
+                          fontSize: 24,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold)),
                 ),
               ],
             ),

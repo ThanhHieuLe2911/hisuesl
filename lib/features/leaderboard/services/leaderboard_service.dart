@@ -1,18 +1,21 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class LeaderboardService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  LeaderboardService({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  // Lấy Top 20 người dùng có điểm cao nhất
-  Stream<QuerySnapshot> getLeaderboard() {
+  final FirebaseFirestore _firestore;
+
+  /// Reads Top 20 learners from the dedicated public `leaderboard` collection
+  /// (never reads other users' private `users/{uid}` documents containing emails).
+  Stream<QuerySnapshot<Map<String, dynamic>>> getLeaderboard() {
     return _firestore
-        .collection('users')
-        .orderBy('totalPoints', descending: true) // Sắp xếp giảm dần theo điểm tích lũy
+        .collection('leaderboard')
+        .orderBy('totalPoints', descending: true)
         .limit(20)
         .snapshots();
   }
 
-  // Logic Danh hiệu (Rank Title)
   String getRankTitle(int totalPoints) {
     if (totalPoints <= 500) return "Tân Binh Khởi Nguyên";
     if (totalPoints <= 2000) return "Dũng Sĩ Tinh Anh";

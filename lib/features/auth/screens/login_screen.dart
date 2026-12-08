@@ -1,6 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
+import 'package:hisuesl/core/models/cefr_level.dart';
+import 'package:hisuesl/features/auth/screens/onboarding_screen.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
 import 'package:hisuesl/features/home/screens/home_screen.dart';
 import 'package:hisuesl/widgets/common_button.dart';
@@ -19,6 +22,13 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passCtrl = TextEditingController();
   bool _isLoading = false;
 
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
   void _handleLogin() async {
     FocusScope.of(context).unfocus();
 
@@ -28,20 +38,153 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => _isLoading = true);
-    final user = await AuthService().login(_emailCtrl.text.trim(), _passCtrl.text.trim());
+    final result = await AuthService()
+        .loginDetailed(_emailCtrl.text.trim(), _passCtrl.text.trim());
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (user != null && mounted) {
+    if (result.user != null) {
+      bool needsOnboarding = false;
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(result.user!.uid)
+            .get()
+            .timeout(const Duration(seconds: 5));
+        needsOnboarding = CefrLevel.parse(doc.data()?['level']) == null;
+      } catch (_) {}
+
+      if (!mounted) return;
       CustomSnackBar.success(context, "Đăng nhập thành công!");
 
-      Future.delayed(const Duration(milliseconds: 500), () {
-        if (mounted) {
-          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomeScreen()));
-        }
+      Future.delayed(const Duration(milliseconds: 450), () {
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => needsOnboarding
+                ? const OnboardingScreen()
+                : const HomeScreen(),
+          ),
+        );
       });
-    } else if (mounted) {
-      CustomSnackBar.error(context, "Email hoặc mật khẩu không đúng!");
+    } else {
+      CustomSnackBar.error(
+          context, result.error ?? "Email hoặc mật khẩu không đúng!");
     }
+  }
+
+  void _showForgotPasswordDialog() {
+    final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    bool sending = false;
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Text(
+            "Quên mật khẩu",
+            style: GoogleFonts.dongle(
+              fontSize: 34,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textMain,
+              height: 1.0,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu:",
+                style: GoogleFonts.dongle(
+                  fontSize: 23,
+                  color: Colors.grey.shade700,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: resetEmailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  hintText: "example@email.com",
+                  prefixIcon: const Icon(Icons.email_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.of(dialogCtx).pop(),
+              child: Text(
+                "HỦY",
+                style: GoogleFonts.dongle(
+                  fontSize: 24,
+                  color: Colors.grey.shade600,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final email = resetEmailCtrl.text.trim();
+                      if (email.isEmpty || !email.contains('@')) {
+                        CustomSnackBar.error(
+                            context, "Vui lòng nhập địa chỉ email hợp lệ!");
+                        return;
+                      }
+                      setDialogState(() => sending = true);
+                      final res = await AuthService().sendPasswordReset(email);
+                      if (!mounted) return;
+                      if (res == 'Success') {
+                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                        CustomSnackBar.success(
+                          context,
+                          "Đã gửi liên kết đặt lại mật khẩu tới $email!",
+                        );
+                      } else {
+                        if (dialogCtx.mounted) {
+                          setDialogState(() => sending = false);
+                        }
+                        CustomSnackBar.error(context, res);
+                      }
+                    },
+              child: sending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  : Text(
+                      "GỬI EMAIL",
+                      style: GoogleFonts.dongle(
+                        fontSize: 24,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    ).then((_) => resetEmailCtrl.dispose());
   }
 
   @override
@@ -114,7 +257,22 @@ class _LoginScreenState extends State<LoginScreen> {
               obscureText: true,
             ),
 
-            const SizedBox(height: 40),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _showForgotPasswordDialog,
+                child: Text(
+                  "Quên mật khẩu?",
+                  style: GoogleFonts.dongle(
+                    fontSize: 24,
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 24),
 
             // --- NÚT ĐĂNG NHẬP ---
             _isLoading

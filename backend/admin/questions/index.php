@@ -4,7 +4,7 @@ $pageTitle = 'Questions';
 $currentPage = 'questions';
 $breadcrumb = ['Dashboard' => adminUrl('index.php')];
 
-
+$keyword     = queryText('search');
 $unitFilter  = queryText('unit_id');
 $typeFilter  = queryText('type');
 $page        = max(1, min(100000, (int) queryText('page')));
@@ -14,20 +14,28 @@ $offset      = ($page - 1) * $perPage;
 $where = "WHERE 1=1";
 $params = [];
 $levelFilter = queryText('level');
-if ($levelFilter !== '') {
+if ($levelFilter === 'unclassified') {
+    $where .= " AND q.cefr_level IS NULL";
+} elseif ($levelFilter !== '') {
     try { $levelFilter = ContentRules::cefrLevel($levelFilter); }
     catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
     $where .= " AND q.cefr_level = ?";
     $params[] = $levelFilter;
 }
 
+if ($keyword !== '') {
+    $where .= " AND (q.question_text LIKE ? OR q.correct_answer LIKE ? OR q.id LIKE ?)";
+    $params[] = "%$keyword%";
+    $params[] = "%$keyword%";
+    $params[] = "%$keyword%";
+}
 if ($unitFilter !== '') {
     try { $unitFilter = ContentRules::positiveId($unitFilter); }
     catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
     $where .= " AND q.unit_id = ?";
     $params[] = $unitFilter;
 }
-if ($typeFilter) {
+if ($typeFilter !== '') {
     $where .= " AND q.type = ?";
     try { $typeFilter = ContentRules::questionType($typeFilter); }
     catch (InvalidArgumentException $e) { http_response_code(400); exit(htmlspecialchars($e->getMessage())); }
@@ -46,26 +54,15 @@ $sql = "SELECT q.*, t.title AS unit_title
     FROM questions q
     LEFT JOIN topics t ON q.unit_id = t.id
     $where
-    ORDER BY q.unit_id, q.id ASC
+    ORDER BY q.unit_id ASC, FIELD(q.cefr_level, 'A1', 'A2', 'B1', 'B2') ASC, q.id ASC
     LIMIT $perPage OFFSET $offset";
 $stmt = $db->prepare($sql);
 $stmt->execute($params);
 $questions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Topics + Types cho filter
 $topics = $db->query("SELECT id, title FROM topics ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
 $types = ContentRules::QUESTION_TYPES;
 
-// Flash messages
-if (isset($_GET['created'])) {
-    $_SESSION['flash_success'] = 'Thêm question thành công!';
-}
-if (isset($_GET['updated'])) {
-    $_SESSION['flash_success'] = 'Cập nhật question thành công!';
-}
-if (isset($_GET['deleted'])) {
-    $_SESSION['flash_success'] = 'Xóa question thành công!';
-}
 include __DIR__ . '/../partials/header.php';
 ?>
 
@@ -74,9 +71,12 @@ include __DIR__ . '/../partials/header.php';
     <a href="create.php" class="btn btn-primary"><i class="ri-add-line"></i> Thêm Question</a>
 </div>
 
-<!-- Filter -->
 <div class="toolbar">
     <form method="GET" style="display:flex;flex:1;gap:12px;flex-wrap:wrap;align-items:center;" autocomplete="off">
+        <div class="search-box">
+            <i class="ri-search-line"></i>
+            <input type="text" name="search" placeholder="Tìm nội dung câu hỏi hoặc đáp án..." value="<?= htmlspecialchars($keyword) ?>">
+        </div>
         <select name="unit_id" class="form-control" style="min-width:160px;">
             <option value="">Tất cả Unit</option>
             <?php foreach ($topics as $t): ?>
@@ -93,7 +93,7 @@ include __DIR__ . '/../partials/header.php';
         </select>
         <?php include __DIR__ . '/../partials/cefr_filter.php'; ?>
         <button type="submit" class="btn btn-primary btn-sm"><i class="ri-filter-line"></i> Lọc</button>
-        <?php if ($unitFilter || $typeFilter || $levelFilter): ?>
+        <?php if ($keyword || $unitFilter || $typeFilter || $levelFilter): ?>
         <a href="index.php" class="btn btn-secondary btn-sm"><i class="ri-refresh-line"></i> Reset</a>
         <?php endif; ?>
     </form>
@@ -104,7 +104,7 @@ include __DIR__ . '/../partials/header.php';
     <div class="empty-state">
         <i class="ri-bubble-chart-line"></i>
         <p>Không có câu hỏi nào.
-            <?php if ($unitFilter || $typeFilter || $levelFilter): ?>
+            <?php if ($keyword || $unitFilter || $typeFilter || $levelFilter): ?>
             <a href="index.php" style="color:var(--accent);">Xóa lọc</a>
             <?php else: ?>
             <a href="create.php" style="color:var(--accent);">Tạo câu hỏi đầu tiên</a>
@@ -138,8 +138,8 @@ include __DIR__ . '/../partials/header.php';
                 };
                 ?>
                 <tr>
-                    <td><?= htmlspecialchars($q['cefr_level'] ?? 'Chờ đối chiếu') ?></td>
-                    <td><strong><?= $q['id'] ?></strong></td>
+                    <td><span class="badge badge-info"><?= htmlspecialchars($q['cefr_level'] ?? '-') ?></span></td>
+                    <td><strong><?= htmlspecialchars($q['id']) ?></strong></td>
                     <td><span class="text-muted"><?= htmlspecialchars($q['unit_title'] ?? '-') ?></span></td>
                     <td><span class="badge <?= $typeClass ?>"><?= htmlspecialchars($types[$q['type']] ?? $q['type']) ?></span></td>
                     <td>
@@ -153,8 +153,7 @@ include __DIR__ . '/../partials/header.php';
                             <a href="edit.php?id=<?= urlencode($q['id']) ?>" class="action-btn edit" title="Sửa">
                                 <i class="ri-edit-line"></i>
                             </a>
-                            <a href="delete.php?id=<?= urlencode($q['id']) ?>" class="action-btn delete" title="Xóa"
-                               onclick="return confirm('Bạn có chắc muốn xóa câu hỏi này?');">
+                            <a href="delete.php?id=<?= urlencode($q['id']) ?>" class="action-btn delete" title="Xóa">
                                 <i class="ri-delete-bin-line"></i>
                             </a>
                         </div>
@@ -174,6 +173,7 @@ include __DIR__ . '/../partials/header.php';
     <div class="pagination">
         <?php
         $queryParams = [];
+        if ($keyword) $queryParams['search'] = $keyword;
         if ($levelFilter) $queryParams['level'] = $levelFilter;
         if ($unitFilter) $queryParams['unit_id'] = $unitFilter;
         if ($typeFilter) $queryParams['type'] = $typeFilter;

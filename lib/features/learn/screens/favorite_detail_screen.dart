@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../widgets/ipa_text.dart';
 import '../models/topic_model.dart';
 import '../models/vocab_model.dart';
 import '../services/vocab_service.dart';
@@ -22,6 +23,12 @@ class _FavoriteDetailScreenState extends State<FavoriteDetailScreen> {
   void initState() {
     super.initState();
     _flutterTts.setLanguage("en-US");
+  }
+
+  @override
+  void dispose() {
+    _flutterTts.stop();
+    super.dispose();
   }
 
   void _speak(String text) => _flutterTts.speak(text);
@@ -118,12 +125,15 @@ class _FavoriteDetailScreenState extends State<FavoriteDetailScreen> {
               children: [
                 Row(
                   children: [
-                    Text(vocab.word,
-                        style: GoogleFonts.dongle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            height: 1.0,
-                            color: AppColors.textMain)),
+                    Flexible(
+                      child: Text(vocab.word,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.dongle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                              height: 1.0,
+                              color: AppColors.textMain)),
+                    ),
                     const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -138,6 +148,17 @@ class _FavoriteDetailScreenState extends State<FavoriteDetailScreen> {
                     )
                   ],
                 ),
+                if (vocab.pronunciation.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  IpaText.pure(
+                    vocab.pronunciation,
+                    fontSize: 13.5,
+                    color: Colors.blueGrey.shade500,
+                    fontWeight: FontWeight.w400,
+                    textAlign: TextAlign.start,
+                  ),
+                ],
+                const SizedBox(height: 2),
                 Text(vocab.meaning,
                     style: GoogleFonts.dongle(
                         fontSize: 24,

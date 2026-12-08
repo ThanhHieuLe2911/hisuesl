@@ -6,14 +6,18 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
+import 'package:hisuesl/core/models/cefr_level.dart';
 import 'package:hisuesl/widgets/app_stat_pill.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
 import 'package:hisuesl/features/learn/screens/learn_screen.dart';
 import 'package:hisuesl/features/home/screens/profile_screen.dart';
 import 'package:hisuesl/features/learn/models/topic_model.dart';
+import 'package:hisuesl/features/learn/services/level_progression_service.dart';
+import 'package:percent_indicator/linear_percent_indicator.dart';
 import '../../learn/widgets/level_topics_view.dart';
 import 'package:hisuesl/features/learn/screens/quiz_screen.dart';
 import 'package:hisuesl/features/learn/services/quiz_service.dart';
+import 'package:hisuesl/features/auth/services/auth_service.dart';
 import '../widgets/heart_shop_sheet.dart';
 import '../../leaderboard/screens/leaderboard_screen.dart';
 import '../../chatbot/screens/hisubot_screen.dart';
@@ -32,6 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _quizService.syncOfflineHearts();
+    AuthService().syncCurrentUserToBackend();
   }
 
   // --- CẬP NHẬT LIST MÀN HÌNH ---
@@ -104,30 +109,51 @@ class PathView extends StatefulWidget {
 }
 
 class _PathViewState extends State<PathView> {
+  final LevelProgressionService _progressionService = LevelProgressionService();
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _userStream;
+  bool _openingChest = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _userStream = FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .snapshots();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return const Center(child: Text("Vui lòng đăng nhập"));
 
-    return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .snapshots(),
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _userStream,
       builder: (context, snapshot) {
-        if (!snapshot.hasData)
+        if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
 
-        final data = snapshot.data!.data() as Map<String, dynamic>?;
+        final data = snapshot.data!.data();
         final int hearts = data?['hearts'] ?? 0;
         final int points = data?['points'] ?? 0;
         final int streak = data?['dayStreak'] ?? 0;
         final Timestamp? lastHeartUpdate = data?['lastHeartUpdate'];
+        final Set<String> claimedChests =
+            ((data?['claimedLevelChests'] as List?) ?? const [])
+                .map((e) => e.toString())
+                .toSet();
 
         void openHeartShop() {
           AppBottomSheet.show(
             context: context,
-            builder: (ctx) => HeartShopSheet(currentPoints: points),
+            builder: (ctx) => HeartShopSheet(
+              currentPoints: points,
+              currentHearts: hearts,
+            ),
           );
         }
 
@@ -190,8 +216,18 @@ class _PathViewState extends State<PathView> {
                           padding: const EdgeInsets.only(top: 40, bottom: 100),
                           itemCount: topics.length + 1,
                           itemBuilder: (context, index) {
-                            if (index == topics.length)
-                              return _buildChestNode();
+                            if (index == topics.length) {
+                              final completedCount = topics
+                                  .where((t) => progress[t.id]?.quizPassed == true)
+                                  .length;
+                              return _buildChestNode(
+                                context,
+                                level: level,
+                                topics: topics,
+                                completedCount: completedCount,
+                                isClaimed: claimedChests.contains(level),
+                              );
+                            }
 
                             final topic = topics[index];
                             bool isUnlocked =
@@ -354,35 +390,350 @@ class _PathViewState extends State<PathView> {
     );
   }
 
-  Widget _buildChestNode() {
-    return Container(
-      width: 80,
-      height: 80,
-      margin: const EdgeInsets.only(bottom: 50, top: 20),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-              width: 80,
-              height: 80,
+  Widget _buildChestNode(
+    BuildContext context, {
+    required String level,
+    required List<TopicModel> topics,
+    required int completedCount,
+    required bool isClaimed,
+  }) {
+    final totalCount = topics.length;
+    final bool isReady = totalCount > 0 && completedCount >= totalCount;
+    final String badgeText = isReady
+        ? (isClaimed ? 'Đã mở ($level)' : 'MỞ RƯƠNG!')
+        : '$completedCount/$totalCount chủ đề';
+
+    return GestureDetector(
+      onTap: () => _handleChestTap(
+        context,
+        level: level,
+        topics: topics,
+        completedCount: completedCount,
+        isClaimed: isClaimed,
+      ),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 50, top: 20),
+        child: Column(
+          children: [
+            SizedBox(
+              width: 92,
+              height: 92,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 84,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      color: isReady
+                          ? Colors.amber.shade800
+                          : Colors.grey.shade500,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: isReady
+                              ? const Color(0xFFFFA000)
+                              : Colors.grey.shade400,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 84,
+                    height: 76,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: isReady ? Colors.amber : Colors.grey.shade300,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isClaimed
+                          ? Icons.workspace_premium_rounded
+                          : Icons.card_giftcard_rounded,
+                      size: 42,
+                      color: isReady ? Colors.white : Colors.grey.shade600,
+                    ),
+                  ),
+                  if (isReady && !isClaimed)
+                    Positioned(
+                      top: 0,
+                      right: 2,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.redAccent,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: const Icon(
+                          Icons.auto_awesome,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
               decoration: BoxDecoration(
-                  color: Colors.amber.shade800,
-                  shape: BoxShape.circle,
-                  boxShadow: const [
-                    BoxShadow(color: Color(0xFFFFA000), offset: Offset(0, 6))
-                  ])),
-          Container(
-            width: 80,
-            height: 72,
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: const BoxDecoration(
-                color: Colors.amber, shape: BoxShape.circle),
-            child:
-                const Icon(Icons.card_giftcard, size: 40, color: Colors.white),
-          ),
-        ],
+                color: isReady
+                    ? (isClaimed ? Colors.green.shade100 : Colors.amber.shade100)
+                    : Colors.grey.shade200,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                badgeText,
+                style: GoogleFonts.dongle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: isReady
+                      ? (isClaimed
+                          ? Colors.green.shade800
+                          : Colors.amber.shade900)
+                      : Colors.grey.shade700,
+                  height: 1.0,
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              CefrLevel.nextLevel(level) != null
+                  ? 'Rương lên cấp ${CefrLevel.nextLevel(level)}'
+                  : 'Rương tốt nghiệp $level',
+              style: GoogleFonts.dongle(
+                fontSize: 21,
+                color: Colors.grey.shade600,
+                height: 1.0,
+              ),
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _handleChestTap(
+    BuildContext context, {
+    required String level,
+    required List<TopicModel> topics,
+    required int completedCount,
+    required bool isClaimed,
+  }) async {
+    if (_openingChest) return;
+    final totalCount = topics.length;
+    final nextLevel = CefrLevel.nextLevel(level);
+    final bonus = CefrLevel.bonusForChest(level);
+
+    if (totalCount == 0 || completedCount < totalCount) {
+      final percent =
+          totalCount == 0 ? 0.0 : (completedCount / totalCount).clamp(0.0, 1.0);
+      showDialog(
+        context: context,
+        builder: (ctx) => Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.card_giftcard_rounded,
+                    size: 64, color: Colors.amber),
+                const SizedBox(height: 12),
+                Text(
+                  'Rương thưởng $level',
+                  style: GoogleFonts.dongle(
+                    fontSize: 36,
+                    fontWeight: FontWeight.bold,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  nextLevel != null
+                      ? 'Hoàn thành bài kiểm tra tất cả chủ đề $level để nhận +$bonus điểm thưởng và mở khóa lộ trình $nextLevel nhé!'
+                      : 'Hoàn thành bài kiểm tra tất cả chủ đề $level để nhận +$bonus điểm thưởng tốt nghiệp toàn khóa học!',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.dongle(
+                    fontSize: 24,
+                    color: Colors.grey.shade700,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                LinearPercentIndicator(
+                  lineHeight: 14,
+                  percent: percent,
+                  backgroundColor: Colors.grey.shade200,
+                  progressColor: Colors.amber,
+                  barRadius: const Radius.circular(8),
+                  center: Text(
+                    '$completedCount/$totalCount',
+                    style: GoogleFonts.dongle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(
+                      'TIẾP TỤC HỌC',
+                      style: GoogleFonts.dongle(
+                        fontSize: 26,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _openingChest = true);
+    try {
+      final result = await _progressionService.claimChestAndLevelUp(
+        currentLevel: level,
+        requiredTopicIds: topics.map((t) => t.id).toList(),
+      );
+      if (!mounted) return;
+      if (!result.unlocked) {
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Bạn đã hoàn thành ${result.completedCount}/${result.totalCount} chủ đề $level.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      showDialog(
+        context: this.context,
+        barrierDismissible: false,
+        builder: (ctx) => Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: Colors.amber, width: 3),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.amber.withValues(alpha: 0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.emoji_events_rounded,
+                    size: 76, color: Colors.amber),
+                const SizedBox(height: 12),
+                Text(
+                  result.nextLevel != null
+                      ? 'CHÚC MỪNG LÊN CẤP ${result.nextLevel}!'
+                      : 'CHÚC MỪNG TỐT NGHIỆP!',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.dongle(
+                    fontSize: 38,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (result.bonusAwarded > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade100,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      '+${result.bonusAwarded} điểm thưởng',
+                      style: GoogleFonts.dongle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.amber.shade900,
+                        height: 1.0,
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    'Bạn đã nhận thưởng rương $level trước đó',
+                    style: GoogleFonts.dongle(
+                      fontSize: 22,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  result.nextLevel != null
+                      ? 'Lộ trình ${CefrLevel.labelOf(result.nextLevel!)} đã sẵn sàng! Toàn bộ tiến độ $level của bạn vẫn được lưu giữ an toàn.'
+                      : 'Bạn đã chinh phục trọn bộ chương trình CEFR từ A1 đến B2 trên HisuESL!',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.dongle(
+                    fontSize: 24,
+                    color: Colors.grey.shade700,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(
+                      result.nextLevel != null ? 'BẮT ĐẦU ${result.nextLevel}!' : 'TUYỆT VỜI!',
+                      style: GoogleFonts.dongle(
+                        fontSize: 28,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(content: Text('Chưa mở được rương thưởng: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingChest = false);
+    }
   }
 }
 
@@ -422,11 +773,15 @@ class _HeartTimerState extends State<HeartTimer> {
   void _startTimer() {
     _timer?.cancel();
     if (widget.hearts >= 5 || widget.lastUpdate == null) {
-      setState(() => _timeString = "");
+      if (mounted) setState(() => _timeString = "");
       return;
     }
 
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       final diff = widget.lastUpdate!
           .toDate()
           .add(const Duration(minutes: 10))

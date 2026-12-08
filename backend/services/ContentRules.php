@@ -22,9 +22,9 @@ final class ContentRules {
     public const VOCAB_TYPES = [
         'noun' => 'Danh từ (noun)', 'verb' => 'Động từ (verb)',
         'verb/noun' => 'Động từ / Danh từ (verb/noun)', 'adj' => 'Tính từ (adj)',
-        'adv' => 'Trạng từ (adv)', 'phrase' => 'Cụm từ (phrase)',
+        'adv' => 'Trạng từ (adv)', 'phrase' => 'Cụm từ / Lời chào (phrase)',
         'prep' => 'Giới từ (prep)', 'pron' => 'Đại từ (pron)',
-        'conj' => 'Liên từ (conj)', 'interj' => 'Thán từ (interj)', 'other' => 'Khác (other)',
+        'conj' => 'Liên từ (conj)', 'other' => 'Khác (other)',
     ];
 
     public static function text($value, string $field, int $max = 0, bool $required = false): string {
@@ -78,7 +78,7 @@ final class ContentRules {
     public static function vocabulary(array $input): array {
         $type = strtolower(self::text($input['type'] ?? '', 'Từ loại', 50, true));
         $type = ['adjective' => 'adj', 'adverb' => 'adv', 'preposition' => 'prep', 'pronoun' => 'pron',
-                 'conjunction' => 'conj', 'interjection' => 'interj', 'noun/verb' => 'verb/noun'][$type] ?? $type;
+                 'conjunction' => 'conj', 'interjection' => 'phrase', 'interj' => 'phrase', 'exclamation' => 'phrase', 'noun/verb' => 'verb/noun'][$type] ?? $type;
         if (!isset(self::VOCAB_TYPES[$type])) throw new InvalidArgumentException('Từ loại không được hỗ trợ.');
         return [
             'unit_id' => self::positiveId($input['unit_id'] ?? ''),
@@ -181,12 +181,14 @@ final class ContentRules {
                 if (!in_array($answer, $options, true)) throw new InvalidArgumentException('Correct Answer phải trùng chính xác một option.');
             }
         }
+        $explanation = self::text($input['explanation'] ?? '', 'Explanation', 16000);
         return [
             'unit_id' => self::positiveId($input['unit_id'] ?? ''), 'type' => $type,
             'cefr_level' => self::contentLevel($input),
             'question_text' => self::text($input['question_text'] ?? '', 'Question Text', 16000, true),
             'correct_answer' => $answer,
             'options' => $type === 'typing' ? null : json_encode($options, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'explanation' => $explanation === '' ? null : $explanation,
         ];
     }
 
@@ -194,6 +196,13 @@ final class ContentRules {
         $row = array_replace($row, self::question($row));
         $row['options'] = $row['options'] === null ? null : json_decode($row['options'], true, 512, JSON_THROW_ON_ERROR);
         if ($row['type'] === 'arrange') $row['correct_answer'] = json_decode($row['correct_answer'], true, 512, JSON_THROW_ON_ERROR);
+        return $row;
+    }
+
+    // Public quiz delivery never leaks correct_answer before grading via POST /api/quiz/check or /api/quiz/submit.
+    public static function questionForPublicApi(array $row): array {
+        $row = self::questionForApi($row);
+        unset($row['correct_answer']);
         return $row;
     }
 }

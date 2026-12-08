@@ -117,6 +117,29 @@ void main() {
             }),
         throwsFormatException);
   });
+  test('public anti-cheat payload omits correct_answer cleanly', () {
+    final mc = QuestionModel.fromJson({
+      'id': 'q1_A1_01',
+      'unit_id': 1,
+      'cefr_level': 'A1',
+      'type': 'multipleChoice',
+      'question_text': 'Chọn nghĩa của Hello',
+      'options': ['Xin chào', 'Tạm biệt'],
+    });
+    expect(mc.correctAnswer, isNull);
+    expect(mc.options, ['Xin chào', 'Tạm biệt']);
+
+    final arr = QuestionModel.fromJson({
+      'id': 'q1_A1_09',
+      'unit_id': 1,
+      'cefr_level': 'A1',
+      'type': 'arrange',
+      'question_text': 'Sắp xếp câu',
+      'options': ['Good', 'morning'],
+    });
+    expect(arr.correctAnswer, isNull);
+    expect(arr.options, ['Good', 'morning']);
+  });
   for (final value in ['', 'essay', 'true_false', 'fill_blank', null]) {
     test('unsupported type $value never falls back to multipleChoice', () {
       expect(() => QuestionModel.fromJson({...question(), 'type': value}),

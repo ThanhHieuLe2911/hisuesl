@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import '../models/conversation.dart';
 
 class ChatHistoryService {
@@ -13,19 +14,15 @@ class ChatHistoryService {
     return auth.currentUser!.uid;
   }
 
-  CollectionReference get _conversationsCollection {
-    return _db.collection('users').doc(_uid).collection('conversations');
-  }
+  CollectionReference get _conversationsCollection =>
+      _db.collection('users').doc(_uid).collection('conversations');
 
-  DocumentReference _conversationDoc(String id) {
-    return _conversationsCollection.doc(id);
-  }
+  DocumentReference _conversationDoc(String id) =>
+      _conversationsCollection.doc(id);
 
-  CollectionReference _messagesCollection(String conversationId) {
-    return _conversationDoc(conversationId).collection('messages');
-  }
+  CollectionReference _messagesCollection(String conversationId) =>
+      _conversationDoc(conversationId).collection('messages');
 
-  /// Lấy danh sách tất cả conversations (không bao gồm messages)
   Stream<List<Conversation>> getConversations() {
     return _conversationsCollection
         .orderBy('updatedAt', descending: true)
@@ -36,14 +33,15 @@ class ChatHistoryService {
         return Conversation(
           id: doc.id,
           title: data['title'] as String? ?? 'Đoạn chat mới',
-          createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-          updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          createdAt:
+              (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          updatedAt:
+              (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
         );
       }).toList();
     });
   }
 
-  /// Lấy danh sách conversations một lần (không stream)
   Future<List<Conversation>> getConversationsOnce() async {
     try {
       final snapshot = await _conversationsCollection
@@ -54,22 +52,20 @@ class ChatHistoryService {
         return Conversation(
           id: doc.id,
           title: data['title'] as String? ?? 'Đoạn chat mới',
-          createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-          updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          createdAt:
+              (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          updatedAt:
+              (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
         );
       }).toList();
     } catch (e) {
-      print('Lỗi lấy conversations: $e');
+      if (kDebugMode) debugPrint('Lỗi lấy conversations: $e');
       return [];
     }
   }
 
-  /// Lấy danh sách conversations như một Stream (dùng trong async for)
-  Stream<List<Conversation>> getConversationsStream() {
-    return getConversations();
-  }
+  Stream<List<Conversation>> getConversationsStream() => getConversations();
 
-  /// Tạo conversation mới
   Future<Conversation> createConversation() async {
     final now = DateTime.now();
     final conversations = await getConversationsOnce();
@@ -89,39 +85,37 @@ class ChatHistoryService {
     );
   }
 
-  /// Xóa một conversation và tất cả messages trong đó
+  /// Deletes a conversation and all its messages in safe 400-doc batches (supports >500 messages).
   Future<void> deleteConversation(String conversationId) async {
     try {
-      // Xóa tất cả messages trước
       final messagesSnapshot = await _messagesCollection(conversationId).get();
-      final batch = _db.batch();
-      
-      for (final doc in messagesSnapshot.docs) {
-        batch.delete(doc.reference);
+      final docs = messagesSnapshot.docs;
+      const chunkSize = 400;
+      for (var i = 0; i < docs.length; i += chunkSize) {
+        final batch = _db.batch();
+        final end = (i + chunkSize < docs.length) ? i + chunkSize : docs.length;
+        for (var j = i; j < end; j++) {
+          batch.delete(docs[j].reference);
+        }
+        await batch.commit();
       }
-      
-      // Xóa conversation document
-      batch.delete(_conversationDoc(conversationId));
-      
-      await batch.commit();
+      await _conversationDoc(conversationId).delete();
     } catch (e) {
-      print('Lỗi xóa conversation: $e');
+      if (kDebugMode) debugPrint('Lỗi xóa conversation: $e');
     }
   }
 
-  /// Đổi tên conversation
   Future<void> renameConversation(String conversationId, String newTitle) async {
     try {
       await _conversationDoc(conversationId).update({
-        'title': newTitle,
+        'title': newTitle.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (e) {
-      print('Lỗi đổi tên conversation: $e');
+      if (kDebugMode) debugPrint('Lỗi đổi tên conversation: $e');
     }
   }
 
-  /// Load messages của một conversation
   Stream<List<ChatMessage>> loadMessages(String conversationId) {
     return _messagesCollection(conversationId)
         .orderBy('timestamp', descending: false)
@@ -138,50 +132,20 @@ class ChatHistoryService {
     });
   }
 
-  /// Load messages một lần (không stream)
-  Future<List<ChatMessage>> loadMessagesOnce(String conversationId) async {
-    try {
-      final snapshot = await _messagesCollection(conversationId)
-          .orderBy('timestamp', descending: false)
-          .get();
-      return snapshot.docs.map((doc) {
-        final data = doc.data() as Map<String, dynamic>;
-        return ChatMessage(
-          text: data['text'] as String? ?? '',
-          isUser: data['isUser'] as bool? ?? false,
-          timestamp: (data['timestamp'] as Timestamp?)?.toDate(),
-        );
-      }).toList();
-    } catch (e) {
-      print('Lỗi load messages: $e');
-      return [];
-    }
-  }
-
-  /// Lưu một message vào conversation
-  Future<void> saveMessage(String conversationId, String text, bool isUser) async {
+  Future<void> saveMessage(
+      String conversationId, String text, bool isUser) async {
     try {
       await _messagesCollection(conversationId).add({
         'text': text,
         'isUser': isUser,
         'timestamp': FieldValue.serverTimestamp(),
       });
-      
-      // Cập nhật updatedAt của conversation
+
       await _conversationDoc(conversationId).update({
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (e) {
-      print('Lỗi lưu message: $e');
-    }
-  }
-
-  /// Xóa một message cụ thể
-  Future<void> deleteMessage(String conversationId, String messageId) async {
-    try {
-      await _messagesCollection(conversationId).doc(messageId).delete();
-    } catch (e) {
-      print('Lỗi xóa message: $e');
+      if (kDebugMode) debugPrint('Lỗi lưu message: $e');
     }
   }
 }

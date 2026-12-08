@@ -1,42 +1,60 @@
-import 'dart:math';
-import 'package:mailer/mailer.dart';
-import 'package:mailer/smtp_server.dart';
+import 'package:hisuesl/features/learn/services/api_service.dart';
 
+class OtpResult {
+  final bool success;
+  final String message;
+  final int resendCooldown;
+
+  const OtpResult({
+    required this.success,
+    required this.message,
+    this.resendCooldown = 60,
+  });
+}
+
+/// Server-side OTP client: delegates generation, Gmail SMTP delivery, TTL (5 min),
+/// attempt limiting, and verification to the PHP backend (no SMTP secrets in APK).
 class OtpService {
-  // Hàm tạo mã OTP 6 số ngẫu nhiên
-  static String generateOtp() {
-    Random random = Random();
-    String otp = '';
-    for (int i = 0; i < 6; i++) {
-      otp += random.nextInt(10).toString();
+  static Future<OtpResult> sendOtp(String toEmail) async {
+    final res = await ApiService.post('otp/send', {
+      'email': toEmail.trim().toLowerCase(),
+    });
+    if (res['success'] == true) {
+      final data = res['data'] is Map<String, dynamic>
+          ? res['data'] as Map<String, dynamic>
+          : <String, dynamic>{};
+      return OtpResult(
+        success: true,
+        message: data['message']?.toString() ?? 'Đã gửi mã OTP đến email của bạn!',
+        resendCooldown: (data['resend_cooldown'] as num?)?.toInt() ?? 60,
+      );
     }
-    return otp;
+    return OtpResult(
+      success: false,
+      message: res['error']?.toString() ??
+          'Không thể gửi email OTP. Vui lòng kiểm tra kết nối máy chủ.',
+    );
   }
 
-  // Hàm gửi Email chứa OTP
-  static Future<bool> sendOtpEmail(String toEmail, String otp) async {
-    String username = 'lecheche123456789@gmail.com';
-    String password = 'ssgk zrsa hxxb asez';
-
-    final smtpServer = gmail(username, password);
-
-    // Nội dung Email
-    final message = Message()
-      ..from = Address(username, 'HisuESL App')
-      ..recipients.add(toEmail)
-      ..subject = 'Mã xác thực tài khoản HisuESL'
-      ..html = '''
-        <h3>Chào mừng bạn đến với HisuESL!</h3>
-        <p>Mã xác thực OTP của bạn là: <strong style="font-size: 24px; color: #2196F3;">$otp</strong></p>
-        <p>Mã này dùng để xác minh địa chỉ email của bạn hợp lệ. Vui lòng không chia sẻ mã này cho bất kỳ ai.</p>
-      ''';
-
-    try {
-      await send(message, smtpServer);
-      return true; // Gửi thành công
-    } catch (e) {
-      print('Lỗi gửi email: $e');
-      return false; // Gửi thất bại
+  static Future<OtpResult> verifyOtp(String email, String otp) async {
+    final res = await ApiService.post('otp/verify', {
+      'email': email.trim().toLowerCase(),
+      'otp': otp.trim(),
+    });
+    if (res['success'] == true) {
+      final data = res['data'] is Map<String, dynamic>
+          ? res['data'] as Map<String, dynamic>
+          : <String, dynamic>{};
+      final verified = data['verified'] == true;
+      return OtpResult(
+        success: verified,
+        message: data['message']?.toString() ??
+            (verified ? 'Xác thực OTP thành công!' : 'Mã OTP không chính xác.'),
+      );
     }
+    return OtpResult(
+      success: false,
+      message: res['error']?.toString() ?? 'Mã OTP không chính xác hoặc đã hết hạn.',
+    );
   }
 }

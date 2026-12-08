@@ -1,0 +1,212 @@
+<?php
+// Included by run.php. Tests all Level 1 security, OTP, Gemini Proxy, Quiz grading,
+// Avatar upload, User Sync, and Admin Panel enhancements against the isolated test DB.
+
+$makeTestJwt = static function (string $uid, string $email, string $secret, int $expOffset = 3600): string {
+    $b64 = static fn(string $s) => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
+    $header = $b64(json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
+    $payload = $b64(json_encode([
+        'aud' => 'hisu-esl',
+        'iss' => 'https://securetoken.google.com/hisu-esl',
+        'sub' => $uid,
+        'email' => $email,
+        'name' => 'Test Learner',
+        'iat' => time() - 10,
+        'exp' => time() + $expOffset,
+    ]));
+    $sig = $b64(hash_hmac('sha256', "$header.$payload", $secret, true));
+    return "$header.$payload.$sig";
+};
+
+$apiJson = static function (string $method, string $path, ?array $payload = null, ?string $bearer = null) use ($base): array {
+    $headers = "Accept: application/json\r\n";
+    if ($bearer !== null) $headers .= "Authorization: Bearer {$bearer}\r\n";
+    $body = '';
+    if ($payload !== null) {
+        $headers .= "Content-Type: application/json\r\n";
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    }
+    $ctx = stream_context_create(['http' => [
+        'method' => $method,
+        'header' => $headers,
+        'content' => $body,
+        'ignore_errors' => true,
+        'timeout' => 10,
+    ]]);
+    $raw = file_get_contents($base . $path, false, $ctx);
+    check($raw !== false, "API reachable: $method $path");
+    preg_match('/\s(\d{3})\s/', $http_response_header[0], $m);
+    return ['status' => (int) $m[1], 'body' => $raw, 'json' => json_decode($raw, true), 'headers' => $http_response_header];
+};
+
+$uid = 'test_uid_' . bin2hex(random_bytes(4));
+$jwt = $makeTestJwt($uid, 'learner@example.com', $testAuthSecret);
+$expiredJwt = $makeTestJwt($uid, 'learner@example.com', $testAuthSecret, -60);
+
+// 1. Auth enforcement on protected endpoints
+foreach (['/api/users/sync', '/api/quiz/check', '/api/quiz/submit', '/api/chat', '/api/avatar'] as $protected) {
+    check($apiJson('POST', $protected, [])['status'] === 401, "Missing Bearer rejected: $protected");
+    check($apiJson('POST', $protected, [], $expiredJwt)['status'] === 401, "Expired Bearer rejected: $protected");
+    check($apiJson('POST', $protected, [], 'bad.token.here')['status'] === 401, "Malformed Bearer rejected: $protected");
+    check($apiJson('GET', $protected, null, $jwt)['status'] === 405, "Wrong HTTP method rejected: $protected");
+}
+
+// 2. Server-side OTP send + verify + attempt tracking + single-use
+check($apiJson('POST', '/api/otp/send', ['email' => 'not-an-email'])['status'] === 400, 'OTP rejects bad email');
+$otpSend = $apiJson('POST', '/api/otp/send', ['email' => 'student@hisuesl.test']);
+check($otpSend['status'] === 200 && ($otpSend['json']['success'] ?? false) === true, 'OTP send succeeds');
+check(is_file($smtpLogFile), 'OTP email written to test transport log');
+$lastMail = json_decode(trim(array_slice(file($smtpLogFile), -1)[0]), true);
+check(preg_match('/>(\d{6})</', $lastMail['html'] ?? '', $otpMatch) === 1, 'OTP email contains 6-digit code');
+$realOtp = $otpMatch[1];
+$wrongOtp = $realOtp === '000000' ? '111111' : '000000';
+$badVerify = $apiJson('POST', '/api/otp/verify', ['email' => 'student@hisuesl.test', 'otp' => $wrongOtp]);
+check($badVerify['status'] === 400, 'Wrong OTP rejected');
+$goodVerify = $apiJson('POST', '/api/otp/verify', ['email' => 'student@hisuesl.test', 'otp' => $realOtp]);
+check($goodVerify['status'] === 200 && ($goodVerify['json']['verified'] ?? false) === true, 'Valid OTP verified');
+$reuseVerify = $apiJson('POST', '/api/otp/verify', ['email' => 'student@hisuesl.test', 'otp' => $realOtp]);
+check($reuseVerify['status'] === 400, 'Reused OTP rejected');
+
+// 3. User Sync -> app_users + learning_stats.new_users
+$sync1 = $apiJson('POST', '/api/users/sync', [
+    'email' => 'learner@example.com',
+    'display_name' => 'Nguyen Van A',
+    'cefr_level' => 'Sơ cấp (A2)',
+    'points' => 100,
+    'total_points' => 100,
+    'day_streak' => 2,
+    'hearts' => 5,
+], $jwt);
+check($sync1['status'] === 200 && ($sync1['json']['is_new'] ?? null) === true && ($sync1['json']['cefr_level'] ?? null) === 'A2', 'User sync inserts learner and parses CEFR: ' . $sync1['status'] . ' ' . $sync1['body']);
+check((int) $db->query('SELECT new_users FROM learning_stats WHERE stat_date = CURDATE()')->fetchColumn() === 1, 'learning_stats increments new_users');
+$sync2 = $apiJson('POST', '/api/users/sync', ['email' => 'learner@example.com', 'display_name' => 'Nguyen Van A Updated', 'cefr_level' => 'B1'], $jwt);
+check($sync2['status'] === 200 && $sync2['json']['is_new'] === false, 'Second user sync updates without duplicating');
+
+// 4. Avatar Upload -> safe MIME check + disk storage + HTTP serving
+$badAvatar = $apiJson('POST', '/api/avatar', ['image_base64' => base64_encode('<?php echo 1; ?>')], $jwt);
+check($badAvatar['status'] === 400, 'Avatar rejects non-image PHP payload');
+// Valid 1x1 PNG
+$png1x1 = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+$goodAvatar = $apiJson('POST', '/api/avatar', ['image_base64' => base64_encode($png1x1)], $jwt);
+check($goodAvatar['status'] === 200 && str_starts_with($goodAvatar['json']['avatar_url'] ?? '', 'uploads/avatars/'), 'Avatar upload saves valid PNG');
+$avatarPathOnly = strtok($goodAvatar['json']['avatar_url'], '?');
+$servedAvatar = $request('/' . $avatarPathOnly);
+check($servedAvatar['status'] === 200 && $servedAvatar['body'] === $png1x1, 'Uploaded avatar served over HTTP');
+// Clean up test uploaded file after verification
+$diskAvatar = realpath(__DIR__ . '/../' . $avatarPathOnly);
+if ($diskAvatar && is_file($diskAvatar)) @unlink($diskAvatar);
+
+// 5. Quiz Check & Authoritative Quiz Submit + Mistakes + Learning Stats + Idempotency
+$qTopic = $content->save('topics', ['title' => 'Grading Topic']);
+$qMc = $content->save('questions', [
+    'unit_id' => $qTopic, 'cefr_level' => 'A1', 'type' => 'multipleChoice',
+    'question_text' => 'Meaning of Hello?', 'correct_answer' => 'Xin chào',
+    'options' => "Xin chào\nTạm biệt", 'explanation' => 'Hello dùng để chào hỏi.',
+]);
+$qType = $content->save('questions', [
+    'unit_id' => $qTopic, 'cefr_level' => 'A1', 'type' => 'typing',
+    'question_text' => 'Type Cat', 'correct_answer' => 'Cat',
+]);
+$qArr = $content->save('questions', [
+    'unit_id' => $qTopic, 'cefr_level' => 'A1', 'type' => 'arrange',
+    'question_text' => 'Arrange greeting', 'correct_answer' => '["Good","morning"]',
+    'options' => "morning\nGood\nnight",
+]);
+$qDraft = $content->save('questions', [
+    'unit_id' => $qTopic, 'cefr_level' => 'unclassified', 'type' => 'typing',
+    'question_text' => 'Unpublished draft', 'correct_answer' => 'Secret',
+]);
+$pubQs = $apiJson('GET', "/api/questions?unit_id={$qTopic}");
+check($pubQs['status'] === 200 && count($pubQs['json']) === 3, 'Public /api/questions excludes NULL drafts');
+foreach ($pubQs['json'] as $pq) {
+    check(!array_key_exists('correct_answer', $pq), 'Public /api/questions never exposes correct_answer');
+}
+
+// Check single question endpoint
+$chkRight = $apiJson('POST', '/api/quiz/check', ['question_id' => $qMc, 'answer' => 'Xin chào'], $jwt);
+check($chkRight['status'] === 200 && $chkRight['json']['is_correct'] === true && $chkRight['json']['explanation'] === 'Hello dùng để chào hỏi.', 'quiz/check grades MC right with explanation');
+$chkTyping = $apiJson('POST', '/api/quiz/check', ['question_id' => $qType, 'answer' => '  cat  '], $jwt);
+check($chkTyping['status'] === 200 && $chkTyping['json']['is_correct'] === true, 'quiz/check grades typing case-insensitively');
+$chkArrange = $apiJson('POST', '/api/quiz/check', ['question_id' => $qArr, 'answer' => ['Good', 'morning']], $jwt);
+check($chkArrange['status'] === 200 && $chkArrange['json']['is_correct'] === true && $chkArrange['json']['display_answer'] === 'Good morning', 'quiz/check grades arrange tokens');
+$chkWrong = $apiJson('POST', '/api/quiz/check', ['question_id' => $qMc, 'answer' => 'Tạm biệt'], $jwt);
+check($chkWrong['status'] === 200 && $chkWrong['json']['is_correct'] === false && $chkWrong['json']['display_answer'] === 'Xin chào', 'quiz/check returns correct answer on wrong');
+
+// Submit full quiz: 2 right + 1 wrong (66.67% -> not passed), streak max 2, points 20
+$attemptId = 'att_' . bin2hex(random_bytes(6));
+$sub = $apiJson('POST', '/api/quiz/submit', [
+    'attempt_id' => $attemptId,
+    'unit_id' => $qTopic,
+    'cefr_level' => 'A1',
+    'answers' => [
+        ['question_id' => $qMc, 'answer' => 'Xin chào'],
+        ['question_id' => $qType, 'answer' => 'cat'],
+        ['question_id' => $qArr, 'answer' => ['morning', 'Good']],
+    ],
+], $jwt);
+check($sub['status'] === 200 && $sub['json']['correct_count'] === 2 && $sub['json']['total_questions'] === 3
+    && $sub['json']['passed'] === false && $sub['json']['points_earned'] === 20 && count($sub['json']['mistakes']) === 1,
+    'quiz/submit authoritatively grades and computes points/mistakes');
+
+// Idempotent retry must not double-count
+$subRetry = $apiJson('POST', '/api/quiz/submit', [
+    'attempt_id' => $attemptId,
+    'unit_id' => $qTopic,
+    'cefr_level' => 'A1',
+    'answers' => [['question_id' => $qMc, 'answer' => 'Xin chào']],
+], $jwt);
+check($subRetry['status'] === 200 && $subRetry['json']['already_submitted'] === true && $subRetry['json']['points_earned'] === 20, 'quiz/submit idempotent by attempt_id');
+check((int) $db->query('SELECT quizzes_taken FROM learning_stats WHERE stat_date = CURDATE()')->fetchColumn() === 1, 'learning_stats recorded quiz once');
+
+// User mistakes endpoint returns the wrong arrange question
+$mistakesRes = $apiJson('GET', '/api/users/mistakes', null, $jwt);
+check($mistakesRes['status'] === 200 && count($mistakesRes['json']['mistakes']) === 1
+    && $mistakesRes['json']['mistakes'][0]['question_id'] === $qArr, 'GET /api/users/mistakes lists logged mistakes');
+
+// 6. Vocabulary batch lookup (?ids=...) + clean sequential IDs + interj normalization
+$vBatch1 = $content->save('vocabularies', ['unit_id' => $qTopic, 'cefr_level' => 'A1', 'word' => 'Hello', 'meaning' => 'Xin chào', 'type' => 'interj']);
+$vBatch2 = $content->save('vocabularies', ['unit_id' => $qTopic, 'cefr_level' => 'B1', 'word' => 'Achieve', 'meaning' => 'Đạt được', 'type' => 'verb']);
+check($vBatch1 === "v{$qTopic}_A1_01", 'Vocabulary gets ordered sequential ID v{unit}_{level}_{seq}');
+check($vBatch2 === "v{$qTopic}_B1_01", 'Vocabulary sequence scopes per (unit, level)');
+check($content->find('vocabularies', $vBatch1)['type'] === 'phrase', 'Obscure interj type normalized to phrase');
+check($qMc === "q{$qTopic}_A1_01", 'Question gets ordered sequential ID q{unit}_{level}_{seq}');
+$batchRes = $apiJson('GET', "/api/vocabularies?ids={$vBatch1},{$vBatch2}");
+check($batchRes['status'] === 200 && count($batchRes['json']) === 2, 'GET /api/vocabularies?ids=... batch lookup works');
+
+// 7. Gemini Proxy (JSON + SSE streaming + multi-turn)
+$chatJson = $apiJson('POST', '/api/chat', [
+    'message' => 'Giải thích từ Achieve',
+    'history' => [
+        ['role' => 'user', 'text' => 'Xin chào'],
+        ['role' => 'model', 'text' => 'Chào bạn!'],
+    ],
+    'system_prompt' => 'Bạn là Hisubot.',
+    'stream' => false,
+], $jwt);
+check($chatJson['status'] === 200 && str_contains($chatJson['json']['text'] ?? '', 'ngữ cảnh 3 lượt'), 'POST /api/chat JSON mode passes multi-turn history');
+
+$chatSse = $apiJson('POST', '/api/chat', [
+    'message' => 'Test stream',
+    'history' => [],
+    'stream' => true,
+], $jwt);
+check($chatSse['status'] === 200 && str_contains($chatSse['body'], 'data: ') && str_contains($chatSse['body'], '"done":true'), 'POST /api/chat SSE streaming emits data events and done');
+
+// 8. Admin Panel Enhancements: learners list/detail, lock user -> API 403, unclassified filter, search, account password/RBAC, CSRF logout
+check($request('/admin/users/index.php')['status'] === 200 && str_contains($request('/admin/users/index.php')['body'], 'learner@example.com'), 'Admin learners list displays synced learner');
+check($request('/admin/users/detail.php?uid=' . urlencode($uid))['status'] === 200, 'Admin learner detail renders');
+check($request('/admin/users/index.php', ['csrf_token' => $csrf, 'uid' => $uid, 'action' => 'lock'])['status'] === 302, 'Admin locks learner');
+check($apiJson('POST', '/api/chat', ['message' => 'Hello', 'stream' => false], $jwt)['status'] === 403, 'Locked learner blocked with 403 on API');
+check($request('/admin/users/index.php', ['csrf_token' => $csrf, 'uid' => $uid, 'action' => 'unlock'])['status'] === 302, 'Admin unlocks learner');
+check($request('/admin/questions/index.php?level=unclassified')['status'] === 200 && str_contains($request('/admin/questions/index.php?level=unclassified')['body'], $qDraft), 'Admin questions filter supports unclassified');
+check($request('/admin/questions/index.php?search=' . urlencode('Meaning of Hello'))['status'] === 200 && str_contains($request('/admin/questions/index.php?search=' . urlencode('Meaning of Hello'))['body'], $qMc), 'Admin questions keyword search works');
+check($request('/admin/vocabularies/index.php?level=unclassified')['status'] === 200, 'Admin vocabularies filter supports unclassified');
+check($request('/admin/account.php')['status'] === 200, 'Admin account page renders');
+check($request('/admin/account.php', ['csrf_token' => $csrf, 'action' => 'create_admin', 'username' => 'editor_test', 'password' => 'SecretPass123', 'role' => 'content_editor'])['status'] === 302, 'Super Admin creates content_editor');
+check($request('/admin/logout.php')['status'] === 405, 'Admin GET logout rejected (CSRF hardened)');
+check($request('/admin/logout.php', ['csrf_token' => $csrf])['status'] === 302, 'Admin POST logout with CSRF succeeds');
+
+// Clean up test content
+foreach ([$qMc, $qType, $qArr, $qDraft] as $delQ) $content->delete('questions', $delQ);
+foreach ([$vBatch1, $vBatch2] as $delV) $content->delete('vocabularies', $delV);
+$content->delete('topics', $qTopic);

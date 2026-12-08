@@ -1,0 +1,262 @@
+<?php
+require_once __DIR__ . '/ContentRules.php';
+
+/**
+ * Authoritative server-side quiz grading, streak-multiplier scoring,
+ * mistake/SRS tracking (user_mistakes), and daily analytics (learning_stats).
+ */
+final class QuizGradingService {
+    public static function evaluateAnswer(array $question, $submitted): bool {
+        $type = $question['type'];
+        $expected = $question['correct_answer'];
+
+        if ($type === 'arrange') {
+            $expectedSentence = is_array($expected) ? implode(' ', $expected) : (string) $expected;
+            if (is_array($submitted)) {
+                $submittedSentence = implode(' ', array_map(static fn($v) => trim((string) $v), $submitted));
+            } else {
+                $submittedSentence = trim((string) $submitted);
+            }
+            return self::normalizeSpacing($submittedSentence) === self::normalizeSpacing($expectedSentence);
+        }
+
+        if ($type === 'typing') {
+            return mb_strtolower(self::normalizeSpacing((string) $submitted))
+                === mb_strtolower(self::normalizeSpacing((string) $expected));
+        }
+
+        // multipleChoice & listening: exact trimmed match
+        return trim((string) $submitted) === trim((string) $expected);
+    }
+
+    public static function displayAnswer(array $question): string {
+        $ans = $question['correct_answer'];
+        return is_array($ans) ? implode(' ', $ans) : (string) $ans;
+    }
+
+    public static function buildExplanation(PDO $db, array $question): string {
+        $stored = trim((string) ($question['explanation'] ?? ''));
+        if ($stored !== '') return $stored;
+
+        $display = self::displayAnswer($question);
+        // Try to enrich with matching vocabulary example from the same unit
+        $stmt = $db->prepare('SELECT word, meaning, pronunciation, example_sentence FROM vocabularies
+            WHERE unit_id = ? AND (LOWER(word) = LOWER(?) OR LOWER(meaning) = LOWER(?)) LIMIT 1');
+        $stmt->execute([$question['unit_id'], $display, $display]);
+        $vocab = $stmt->fetch();
+        if ($vocab) {
+            $ipa = trim((string) ($vocab['pronunciation'] ?? ''));
+            $ipaText = $ipa !== '' ? " ($ipa)" : '';
+            $ex = trim((string) ($vocab['example_sentence'] ?? ''));
+            $exText = $ex !== '' ? " Ví dụ: \"{$ex}\"" : '';
+            return "\"{$vocab['word']}\"{$ipaText} có nghĩa là \"{$vocab['meaning']}\".{$exText}";
+        }
+
+        return match ($question['type']) {
+            'arrange' => "Thứ tự câu đúng là: \"{$display}\".",
+            'typing' => "Chính tả đúng của từ/cụm từ là: \"{$display}\".",
+            'listening' => "Nội dung nghe tương ứng với đáp án: \"{$display}\".",
+            default => "Đáp án chính xác là: \"{$display}\".",
+        };
+    }
+
+    public static function checkSingle(PDO $db, string $questionId, $submitted): array {
+        $id = ContentRules::contentId($questionId);
+        $stmt = $db->prepare('SELECT * FROM questions WHERE id = ?');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            throw new RuntimeException('Không tìm thấy câu hỏi.', 404);
+        }
+        $q = ContentRules::questionForApi($row);
+        $isCorrect = self::evaluateAnswer($q, $submitted);
+        return [
+            'question_id' => $id,
+            'type' => $q['type'],
+            'is_correct' => $isCorrect,
+            'correct_answer' => $q['correct_answer'],
+            'display_answer' => self::displayAnswer($q),
+            'explanation' => self::buildExplanation($db, $q),
+        ];
+    }
+
+    public static function submitQuiz(
+        PDO $db,
+        string $uid,
+        string $attemptId,
+        int $unitId,
+        string $cefrLevel,
+        array $answers
+    ): array {
+        $attemptId = trim($attemptId);
+        if ($attemptId === '' || strlen($attemptId) > 64 || !preg_match('/^[a-zA-Z0-9_-]+$/', $attemptId)) {
+            throw new InvalidArgumentException('attempt_id không hợp lệ.');
+        }
+        $cefrLevel = ContentRules::cefrLevel($cefrLevel);
+        if (empty($answers) || count($answers) > 50) {
+            throw new InvalidArgumentException('Danh sách câu trả lời phải có từ 1 đến 50 câu.');
+        }
+
+        // Idempotency check: if already graded for this user, return stored result
+        $existingStmt = $db->prepare('SELECT * FROM quiz_logs WHERE attempt_id = ?');
+        $existingStmt->execute([$attemptId]);
+        $existing = $existingStmt->fetch();
+        if ($existing) {
+            if ($existing['user_uid'] !== $uid) {
+                throw new RuntimeException('attempt_id đã tồn tại cho tài khoản khác.', 409);
+            }
+            return [
+                'already_submitted' => true,
+                'attempt_id' => $attemptId,
+                'unit_id' => (int) $existing['unit_id'],
+                'cefr_level' => (string) $existing['cefr_level'],
+                'correct_count' => (int) $existing['correct_count'],
+                'total_questions' => (int) $existing['total_questions'],
+                'accuracy' => (float) $existing['accuracy'],
+                'passed' => (int) $existing['passed'] === 1,
+                'points_earned' => (int) $existing['points_earned'],
+                'max_streak' => (int) $existing['max_streak'],
+                'mistakes' => [],
+            ];
+        }
+
+        // Load authoritative questions for (unit_id, cefr_level)
+        $qStmt = $db->prepare('SELECT * FROM questions WHERE unit_id = ? AND cefr_level = ?');
+        $qStmt->execute([$unitId, $cefrLevel]);
+        $byId = [];
+        foreach ($qStmt->fetchAll() as $row) {
+            $byId[$row['id']] = ContentRules::questionForApi($row);
+        }
+        if (empty($byId)) {
+            throw new RuntimeException('Chủ đề và trình độ này chưa có câu hỏi hợp lệ.', 404);
+        }
+
+        $seen = [];
+        $correctCount = 0;
+        $totalQuestions = 0;
+        $streak = 0;
+        $maxStreak = 0;
+        $pointsEarned = 0;
+        $mistakes = [];
+        $gradedItems = [];
+
+        foreach ($answers as $item) {
+            if (!is_array($item)) throw new InvalidArgumentException('Định dạng câu trả lời không hợp lệ.');
+            $qId = ContentRules::contentId($item['question_id'] ?? '');
+            if (isset($seen[$qId])) continue; // ignore duplicate question IDs in one attempt
+            if (!isset($byId[$qId])) {
+                throw new InvalidArgumentException("Câu hỏi {$qId} không thuộc chủ đề/trình độ đã chọn.");
+            }
+            $seen[$qId] = true;
+            $q = $byId[$qId];
+            $submitted = $item['answer'] ?? '';
+            $isCorrect = self::evaluateAnswer($q, $submitted);
+            $totalQuestions++;
+
+            if ($isCorrect) {
+                $correctCount++;
+                $streak++;
+                if ($streak > $maxStreak) $maxStreak = $streak;
+                $multiplier = $streak >= 10 ? 10 : ($streak >= 5 ? 5 : ($streak >= 3 ? 3 : 1));
+                $pointsEarned += 10 * $multiplier;
+            } else {
+                $streak = 0;
+                $userDisplay = is_array($submitted) ? implode(' ', $submitted) : (string) $submitted;
+                $mistakes[] = [
+                    'question_id' => $qId,
+                    'question_text' => $q['question_text'],
+                    'type' => $q['type'],
+                    'user_answer' => $userDisplay,
+                    'correct_answer' => self::displayAnswer($q),
+                    'explanation' => self::buildExplanation($db, $q),
+                ];
+            }
+            $gradedItems[] = ['question_id' => $qId, 'is_correct' => $isCorrect];
+        }
+
+        if ($totalQuestions === 0) {
+            throw new InvalidArgumentException('Không có câu trả lời hợp lệ để chấm điểm.');
+        }
+
+        $accuracy = round($correctCount / $totalQuestions, 4);
+        $passed = $accuracy >= 0.7;
+
+        $db->beginTransaction();
+        try {
+            $db->prepare('INSERT INTO quiz_logs
+                (attempt_id, user_uid, unit_id, cefr_level, correct_count, total_questions, accuracy, passed, points_earned, max_streak)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$attemptId, $uid, $unitId, $cefrLevel, $correctCount, $totalQuestions, $accuracy, $passed ? 1 : 0, $pointsEarned, $maxStreak]);
+
+            // Update user_mistakes (Implicit SM-2 / Leitner foundation for Admin analytics & Stage 2 SRS)
+            foreach ($gradedItems as $g) {
+                if (!$g['is_correct']) {
+                    $db->prepare('INSERT INTO user_mistakes
+                        (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
+                        VALUES (?, ?, ?, ?, 1, 0, 2.30, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())
+                        ON DUPLICATE KEY UPDATE
+                            wrong_count = wrong_count + 1,
+                            correct_streak = 0,
+                            ease_factor = GREATEST(1.30, ease_factor - 0.20),
+                            interval_days = 1,
+                            next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                            last_wrong_at = NOW()')
+                        ->execute([$uid, $g['question_id'], $unitId, $cefrLevel]);
+                } else {
+                    // If user previously got this question wrong, advance its review interval
+                    $mStmt = $db->prepare('SELECT id, correct_streak, ease_factor, interval_days FROM user_mistakes WHERE user_uid = ? AND question_id = ?');
+                    $mStmt->execute([$uid, $g['question_id']]);
+                    $m = $mStmt->fetch();
+                    if ($m) {
+                        $nextStreak = (int) $m['correct_streak'] + 1;
+                        $nextEase = min(2.80, (float) $m['ease_factor'] + 0.10);
+                        $nextInterval = match (true) {
+                            $nextStreak === 1 => 3,
+                            $nextStreak === 2 => 7,
+                            default => min(60, (int) round((int) $m['interval_days'] * $nextEase)),
+                        };
+                        $db->prepare('UPDATE user_mistakes
+                            SET correct_streak = ?, ease_factor = ?, interval_days = ?, next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY)
+                            WHERE id = ?')
+                            ->execute([$nextStreak, $nextEase, $nextInterval, $nextInterval, $m['id']]);
+                    }
+                }
+            }
+
+            // Update daily learning_stats
+            $db->prepare('INSERT INTO learning_stats (stat_date, new_users, quizzes_taken, total_points)
+                VALUES (CURDATE(), 0, 1, ?)
+                ON DUPLICATE KEY UPDATE quizzes_taken = quizzes_taken + 1, total_points = total_points + VALUES(total_points)')
+                ->execute([$pointsEarned]);
+
+            // Update synced app_users totals if profile row exists
+            $db->prepare('UPDATE app_users
+                SET points = points + ?, total_points = total_points + ?, last_active_at = NOW()
+                WHERE uid = ?')
+                ->execute([$pointsEarned, $pointsEarned, $uid]);
+
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
+
+        return [
+            'already_submitted' => false,
+            'attempt_id' => $attemptId,
+            'unit_id' => $unitId,
+            'cefr_level' => $cefrLevel,
+            'correct_count' => $correctCount,
+            'total_questions' => $totalQuestions,
+            'accuracy' => $accuracy,
+            'passed' => $passed,
+            'points_earned' => $pointsEarned,
+            'max_streak' => $maxStreak,
+            'mistakes' => $mistakes,
+        ];
+    }
+
+    private static function normalizeSpacing(string $s): string {
+        return trim((string) preg_replace('/\s+/u', ' ', $s));
+    }
+}

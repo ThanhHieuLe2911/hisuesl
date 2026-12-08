@@ -80,6 +80,17 @@ rejects(fn() => ContentRules::question(array_replace($arrangeInput, ['correct_an
 rejects(fn() => ContentRules::question(array_replace($arrangeInput, ['correct_answer' => 'I I school'])), 'arrange rejects excessive repeated tokens');
 check(json_decode(ContentRules::question(array_replace($arrangeInput, ['correct_answer' => 'I go to school']))['correct_answer'], true) === ['I', 'go to', 'school'], 'arrange accepts plain sentence with multiword chips');
 
+$assertPublicWire = static function (array $row, string $expectedType) use ($examples): void {
+    check($row['type'] === $expectedType, "$expectedType public API type is canonical");
+    check(!array_key_exists('correct_answer', $row), "$expectedType public API hides correct_answer");
+    if ($expectedType === 'arrange') {
+        check($row['options'] === ['school', 'I', 'go to', 'home'], 'arrange public API preserves distractors and multiword chips');
+    } else {
+        check($expectedType === 'typing' ? $row['options'] === null
+            : $row['options'] === explode("\n", $examples[$expectedType]['options']), "$expectedType public API options format");
+    }
+};
+
 // Each type also passes through real Admin create/edit forms and the public API.
 foreach ($examples as $canonical => $example) {
     $alias = strtoupper($canonical);
@@ -88,7 +99,8 @@ foreach ($examples as $canonical => $example) {
     $rows = json_decode($request('/api/questions?unit_id=' . $typeTopic)['body'], true);
     check(count($rows) === 1, "HTTP $canonical single created question");
     $id = $rows[0]['id'];
-    $assertWire($rows[0], $canonical);
+    $assertPublicWire($rows[0], $canonical);
+    $assertWire($model->getById($id), $canonical);
     $filtered = $request('/admin/questions/index.php?type=' . rawurlencode($alias));
     check($filtered['status'] === 200 && str_contains($filtered['body'], 'value="' . $canonical . '" selected'), "HTTP $canonical filter uses canonical type");
     $edit = $request('/admin/questions/edit.php?id=' . $id);
@@ -102,7 +114,7 @@ foreach ($examples as $canonical => $example) {
     }
     $assertWire($model->getById($id), $canonical);
     check($request('/admin/questions/edit.php?id=' . $id, $post)['status'] === 302, "HTTP save $canonical edit");
-    $assertWire(json_decode($request('/api/questions?unit_id=' . $typeTopic)['body'], true)[0], $canonical);
+    $assertPublicWire(json_decode($request('/api/questions?unit_id=' . $typeTopic)['body'], true)[0], $canonical);
     check($request('/admin/questions/delete.php?id=' . $id, ['csrf_token' => $csrf])['status'] === 302, "HTTP delete $canonical");
     check($model->getById($id) === null, "HTTP $canonical deletion persisted");
 }

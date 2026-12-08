@@ -1,5 +1,5 @@
-import '../../../core/models/cefr_level.dart';
 import 'dart:convert';
+import '../../../core/models/cefr_level.dart';
 
 enum QuestionType {
   multipleChoice,
@@ -14,6 +14,9 @@ class QuestionModel {
   final int unitId;
   final QuestionType type;
   final String questionText;
+
+  /// Null when fetched from the hardened public `/api/questions` endpoint
+  /// (answers are graded authoritatively on `POST /api/quiz/check` & `/api/quiz/submit`).
   final dynamic correctAnswer;
   final List<String>? options;
   final String? explanation;
@@ -24,7 +27,7 @@ class QuestionModel {
     required this.unitId,
     required this.type,
     required this.questionText,
-    required this.correctAnswer,
+    this.correctAnswer,
     this.options,
     this.explanation,
   });
@@ -37,15 +40,20 @@ class QuestionModel {
     }
     final type = _parseType(json['type']?.toString());
     final options = _stringList(json['options'], 'options');
-    dynamic answer = json['correct_answer'];
-    if (type == QuestionType.arrange) {
-      answer = _stringList(answer, 'correct_answer');
-      if (answer == null || answer.isEmpty) {
-        throw const FormatException('Arrange answer must be a JSON array');
+
+    dynamic answer;
+    if (json.containsKey('correct_answer') && json['correct_answer'] != null) {
+      answer = json['correct_answer'];
+      if (type == QuestionType.arrange) {
+        answer = _stringList(answer, 'correct_answer');
+        if (answer == null || answer.isEmpty) {
+          throw const FormatException('Arrange answer must be a JSON array');
+        }
+      } else if (answer is! String || answer.trim().isEmpty) {
+        throw const FormatException('correct_answer must be a nonempty string');
       }
-    } else if (answer is! String || answer.trim().isEmpty) {
-      throw const FormatException('correct_answer must be a nonempty string');
     }
+
     if (type != QuestionType.typing &&
         (options == null || options.length < 2)) {
       throw const FormatException(

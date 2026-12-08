@@ -1,0 +1,512 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (HisuESL - Cloud Firestore)
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Visibility: Strictly private to owner (contains PII: email).
+// Fields:
+//   - uid: string (required on create, immutable if present, must equal {uid})
+//   - email: string (required on create, valid email format, 3..254 chars, immutable if present)
+//   - name: string (required on create, 1..100 chars, cannot be deleted once set)
+//   - createdAt: timestamp (required on create, immutable if present)
+//   - updatedAt: timestamp (optional)
+//   - level: string (optional, in ['Chưa chọn', 'A1', 'A2', 'B1', 'B2', and legacy Vietnamese labels])
+//   - hearts: int (optional, range 0..5)
+//   - lastHeartUpdate: timestamp | null (optional; null when hearts == 5)
+//   - points: int (optional, range 0..100000000)
+//   - totalPoints: int (optional, range 0..100000000)
+//   - dayStreak: int (optional, range 0..100000)
+//   - lastLearnDate: timestamp | null (optional)
+//   - learnedUnits: list (optional, max 500 entries)
+//   - achievements: list (optional, max 100 entries)
+//   - claimedLevelChests: list (optional, max 50 entries)
+//   - avatarUrl: string | null (optional, empty, http(s) URL, or safe relative uploads/avatars/<hex>.(jpg|jpeg|png|webp)[?v=<digits>] <= 500 chars)
+//   - avatarBase64: string | null (optional, <= 300000 chars)
+//
+// Subcollection: users/{uid}/favorites
+// Document ID: {vocabId} (1..100 chars)
+// Visibility: Owner only.
+// Fields:
+//   - addedAt: timestamp (required)
+//
+// Subcollection: users/{uid}/unitProgress
+// Document ID: {progressId} (must match "{topicId}_{cefrLevel}", e.g. "3_A2")
+// Visibility: Owner only.
+// Fields:
+//   - topicId: int (required, immutable, 1..100000)
+//   - cefrLevel: string (required, immutable, in ['A1', 'A2', 'B1', 'B2'])
+//   - vocabularyCompleted: bool (optional)
+//   - vocabularyCompletedAt: timestamp (optional)
+//   - quizPassed: bool (optional)
+//   - bestAccuracy: number (optional, range 0..1, >= lastAccuracy when both present)
+//   - lastAccuracy: number (optional, range 0..1)
+//   - lastQuizAt: timestamp (optional)
+//   - updatedAt: timestamp (optional)
+//
+// Subcollection: users/{uid}/quizAttempts
+// Document ID: {attemptId} (1..128 chars)
+// Visibility: Owner read & create only (immutable append-only ledger; no update/delete).
+// Fields:
+//   - topicId: int (required, 1..100000)
+//   - cefrLevel: string (required, in ['A1', 'A2', 'B1', 'B2'])
+//   - correctCount: int (required, 0..totalQuestions)
+//   - totalQuestions: int (required, 1..200)
+//   - pointsEarned: int (required, 0..10000)
+//   - completedAt: timestamp (required, must equal request.time via serverTimestamp())
+//
+// Subcollection: users/{uid}/conversations
+// Document ID: {convId}
+// Visibility: Owner only.
+// Fields:
+//   - title: string (required, 1..200 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//   - lastMessage: string | null (optional, 0..1000 chars)
+//   - mode: string | null (optional, 1..50 chars)
+//
+// Subcollection: users/{uid}/conversations/{convId}/messages
+// Document ID: {msgId}
+// Visibility: Owner only.
+// Fields:
+//   - text: string (required, 0..20000 chars)
+//   - isUser: bool (required, immutable)
+//   - timestamp: timestamp (required, immutable)
+//
+// Collection: leaderboard
+// Document ID: {uid} (Firebase Auth UID)
+// Visibility: Authenticated read (no PII allowed); owner create/update/delete only.
+// Fields:
+//   - uid: string (required, immutable, must equal {uid})
+//   - name: string (required, 1..100 chars)
+//   - totalPoints: int (required, range 0..100000000)
+//   - avatarUrl: string | null (optional, empty, http(s) URL, or safe relative uploads/avatars/<hex>.(jpg|jpeg|png|webp)[?v=<digits>] <= 500 chars)
+//   - avatarBase64: string | null (optional, <= 300000 chars)
+//   - level: string | null (optional, valid profile level)
+//   - dayStreak: int (optional, range 0..100000)
+//   - updatedAt: timestamp (optional)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path scoped by {uid}
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Check if the authenticated user matches the existing document's uid field
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    // Verify uid field matches the authenticated user on create (when present)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field cannot be modified or removed on update
+    function uidNotModified() {
+      return !('uid' in resource.data)
+        ? (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid)
+        : ('uid' in request.resource.data && request.resource.data.uid == resource.data.uid);
+    }
+
+    // Validate required fields exist in the resulting document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the resulting document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that specified immutable fields were not modified or deleted on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // If a field already exists on resource.data, prevent modification or deletion on update
+    function fieldImmutableIfExists(field) {
+      return !(field in resource.data) ||
+             (field in request.resource.data &&
+              request.resource.data[field] == resource.data[field]);
+    }
+
+    // If a field already exists on resource.data, prevent deletion via FieldValue.delete()
+    function cannotDeleteExistingField(field) {
+      return !(field in resource.data) || (field in request.resource.data);
+    }
+
+    // Validate a string value is within [minLen, maxLen] characters
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate an optional nullable string field (absent, null, or within [minLen, maxLen])
+    function isValidNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate HTTP(S) URL format, length cap (<= 500 chars), and disallow '..' traversal
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 500 &&
+             !url.matches('.*\\.\\..*') &&
+             (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // Validate PHP backend relative avatar path:
+    // uploads/avatars/<16..128 lowercase hex>.(jpg|jpeg|png|webp) with optional ?v=<digits>
+    function isValidRelativeAvatarPath(path) {
+      return path is string &&
+             path.size() <= 500 &&
+             !path.matches('.*\\.\\..*') &&
+             path.matches('^uploads/avatars/[a-f0-9]{16,128}\\.(jpg|jpeg|png|webp)(\\?v=[0-9]+)?$');
+    }
+
+    // Validate optional nullable avatar URL field (absent, null, empty string, HTTP(S) URL, or safe relative avatar path)
+    function isValidOptionalUrl(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] == '' ||
+             isValidUrl(data[field]) ||
+             isValidRelativeAvatarPath(data[field]);
+    }
+
+    // Validate email format and RFC length cap (3..254 chars)
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 254 &&
+             email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // Validate bounded list
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    // Validate canonical CEFR level code
+    function isValidCefrLevel(level) {
+      return level is string && level in ['A1', 'A2', 'B1', 'B2'];
+    }
+
+    // Validate user profile level (canonical CEFR, initial onboarding state, and legacy Vietnamese labels)
+    function isValidProfileLevel(level) {
+      return level is string && level in [
+        'Chưa chọn',
+        'A1',
+        'A2',
+        'B1',
+        'B2',
+        'Người mới (A1)',
+        'Cơ bản (A1)',
+        'Sơ cấp (A2)',
+        'Trung cấp (B1)',
+        'Trung cấp trên (B2)',
+        'Cao cấp (B2)'
+      ];
+    }
+
+    // Check parent user document exists (or is created in the same atomic batch)
+    function userDocExists(uid) {
+      return existsAfter(/databases/$(database)/documents/users/$(uid));
+    }
+
+    // Check parent conversation document exists (or is created in the same atomic batch)
+    function conversationDocExists(uid, convId) {
+      return existsAfter(/databases/$(database)/documents/users/$(uid)/conversations/$(convId));
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    // Validate private user profile document (`users/{uid}`).
+    // Compatible with partial updates, merge sets, increment(), arrayUnion(), and serverTimestamp().
+    function isValidUser(data, uid) {
+      return hasOnlyAllowedFields([
+               'uid',
+               'email',
+               'name',
+               'createdAt',
+               'updatedAt',
+               'level',
+               'hearts',
+               'lastHeartUpdate',
+               'points',
+               'totalPoints',
+               'dayStreak',
+               'lastLearnDate',
+               'learnedUnits',
+               'achievements',
+               'claimedLevelChests',
+               'avatarUrl',
+               'avatarBase64'
+             ]) &&
+             (!('uid' in data) || (data.uid is string && data.uid == uid)) &&
+             (!('email' in data) || isValidEmail(data.email)) &&
+             (!('name' in data) || isValidString(data.name, 1, 100)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+             (!('level' in data) || isValidProfileLevel(data.level)) &&
+             (!('hearts' in data) || (data.hearts is int && data.hearts >= 0 && data.hearts <= 5)) &&
+             (!('lastHeartUpdate' in data) || data.lastHeartUpdate == null || data.lastHeartUpdate is timestamp) &&
+             (!('points' in data) || (data.points is int && data.points >= 0 && data.points <= 100000000)) &&
+             (!('totalPoints' in data) || (data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 100000000)) &&
+             (!('dayStreak' in data) || (data.dayStreak is int && data.dayStreak >= 0 && data.dayStreak <= 100000)) &&
+             (!('lastLearnDate' in data) || data.lastLearnDate == null || data.lastLearnDate is timestamp) &&
+             (!('learnedUnits' in data) || isValidList(data.learnedUnits, 500)) &&
+             (!('achievements' in data) || isValidList(data.achievements, 100)) &&
+             (!('claimedLevelChests' in data) || isValidList(data.claimedLevelChests, 50)) &&
+             isValidOptionalUrl(data, 'avatarUrl') &&
+             isValidNullableString(data, 'avatarBase64', 0, 300000);
+    }
+
+    // Validate favorite vocabulary document (`users/{uid}/favorites/{vocabId}`)
+    function isValidFavorite(data) {
+      return hasOnlyAllowedFields(['addedAt']) &&
+             hasRequiredFields(['addedAt']) &&
+             data.addedAt is timestamp;
+    }
+
+    // Validate per-unit CEFR progress document (`users/{uid}/unitProgress/{progressId}`)
+    function isValidUnitProgress(data, progressId) {
+      return hasOnlyAllowedFields([
+               'topicId',
+               'cefrLevel',
+               'vocabularyCompleted',
+               'vocabularyCompletedAt',
+               'quizPassed',
+               'bestAccuracy',
+               'lastAccuracy',
+               'lastQuizAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['topicId', 'cefrLevel']) &&
+             data.topicId is int && data.topicId > 0 && data.topicId <= 100000 &&
+             isValidCefrLevel(data.cefrLevel) &&
+             progressId == string(data.topicId) + '_' + data.cefrLevel &&
+             (!('vocabularyCompleted' in data) || data.vocabularyCompleted is bool) &&
+             (!('vocabularyCompletedAt' in data) || data.vocabularyCompletedAt is timestamp) &&
+             (!('quizPassed' in data) || data.quizPassed is bool) &&
+             (!('bestAccuracy' in data) || (data.bestAccuracy is number && data.bestAccuracy >= 0 && data.bestAccuracy <= 1)) &&
+             (!('lastAccuracy' in data) || (data.lastAccuracy is number && data.lastAccuracy >= 0 && data.lastAccuracy <= 1)) &&
+             (!('bestAccuracy' in data) || !('lastAccuracy' in data) || data.bestAccuracy >= data.lastAccuracy) &&
+             (!('lastQuizAt' in data) || data.lastQuizAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Validate immutable quiz attempt ledger entry (`users/{uid}/quizAttempts/{attemptId}`)
+    function isValidQuizAttempt(data) {
+      return hasOnlyAllowedFields([
+               'topicId',
+               'cefrLevel',
+               'correctCount',
+               'totalQuestions',
+               'pointsEarned',
+               'completedAt'
+             ]) &&
+             hasRequiredFields([
+               'topicId',
+               'cefrLevel',
+               'correctCount',
+               'totalQuestions',
+               'pointsEarned',
+               'completedAt'
+             ]) &&
+             data.topicId is int && data.topicId > 0 && data.topicId <= 100000 &&
+             isValidCefrLevel(data.cefrLevel) &&
+             data.totalQuestions is int && data.totalQuestions > 0 && data.totalQuestions <= 200 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= data.totalQuestions &&
+             data.pointsEarned is int && data.pointsEarned >= 0 && data.pointsEarned <= 10000 &&
+             data.completedAt is timestamp && data.completedAt == request.time;
+    }
+
+    // Validate Hisubot conversation metadata (`users/{uid}/conversations/{convId}`)
+    function isValidConversation(data) {
+      return hasOnlyAllowedFields([
+               'title',
+               'createdAt',
+               'updatedAt',
+               'lastMessage',
+               'mode'
+             ]) &&
+             hasRequiredFields(['title', 'createdAt', 'updatedAt']) &&
+             isValidString(data.title, 1, 200) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             isValidNullableString(data, 'lastMessage', 0, 1000) &&
+             isValidNullableString(data, 'mode', 1, 50);
+    }
+
+    // Validate Hisubot chat message (`users/{uid}/conversations/{convId}/messages/{msgId}`)
+    function isValidChatMessage(data) {
+      return hasOnlyAllowedFields(['text', 'isUser', 'timestamp']) &&
+             hasRequiredFields(['text', 'isUser', 'timestamp']) &&
+             isValidString(data.text, 0, 20000) &&
+             data.isUser is bool &&
+             data.timestamp is timestamp;
+    }
+
+    // Validate public leaderboard entry (`leaderboard/{uid}`).
+    // Strictly forbids PII (e.g., email) via hasOnlyAllowedFields.
+    function isValidLeaderboardEntry(data, uid) {
+      return hasOnlyAllowedFields([
+               'uid',
+               'name',
+               'totalPoints',
+               'avatarUrl',
+               'avatarBase64',
+               'level',
+               'dayStreak',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['uid', 'name', 'totalPoints']) &&
+             data.uid is string && data.uid == uid &&
+             isValidString(data.name, 1, 100) &&
+             data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 100000000 &&
+             (!('dayStreak' in data) || (data.dayStreak is int && data.dayStreak >= 0 && data.dayStreak <= 100000)) &&
+             (!('level' in data) || data.level == null || isValidProfileLevel(data.level)) &&
+             isValidOptionalUrl(data, 'avatarUrl') &&
+             isValidNullableString(data, 'avatarBase64', 0, 300000) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Private User Profile (NEVER readable by other users — contains email)
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid) &&
+                       uidUnchanged() &&
+                       hasRequiredFields(['uid', 'email', 'name', 'createdAt']) &&
+                       request.resource.data.uid == uid &&
+                       isValidUser(request.resource.data, uid);
+
+      allow update: if isOwner(uid) &&
+                       uidNotModified() &&
+                       fieldImmutableIfExists('email') &&
+                       fieldImmutableIfExists('createdAt') &&
+                       cannotDeleteExistingField('name') &&
+                       cannotDeleteExistingField('level') &&
+                       cannotDeleteExistingField('hearts') &&
+                       cannotDeleteExistingField('points') &&
+                       isValidUser(request.resource.data, uid);
+
+      allow delete: if isOwner(uid);
+
+      // 2. Favorite Vocabularies
+      match /favorites/{vocabId} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+                         vocabId.size() > 0 && vocabId.size() <= 100 &&
+                         userDocExists(uid) &&
+                         isValidFavorite(request.resource.data);
+
+        allow update: if isOwner(uid) &&
+                         isValidFavorite(request.resource.data);
+
+        allow delete: if isOwner(uid);
+      }
+
+      // 3. Per-Unit CEFR Progress
+      match /unitProgress/{progressId} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+                         userDocExists(uid) &&
+                         isValidUnitProgress(request.resource.data, progressId);
+
+        allow update: if isOwner(uid) &&
+                         areImmutableFieldsUnchanged(['topicId', 'cefrLevel']) &&
+                         isValidUnitProgress(request.resource.data, progressId);
+
+        allow delete: if isOwner(uid);
+      }
+
+      // 4. Immutable Quiz Attempts Ledger (prevents duplicate point claims)
+      match /quizAttempts/{attemptId} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+                         attemptId.size() > 0 && attemptId.size() <= 128 &&
+                         userDocExists(uid) &&
+                         isValidQuizAttempt(request.resource.data);
+
+        allow update, delete: if false;
+      }
+
+      // 5. Hisubot Chat Conversations
+      match /conversations/{convId} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+                         userDocExists(uid) &&
+                         isValidConversation(request.resource.data);
+
+        allow update: if isOwner(uid) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
+                         isValidConversation(request.resource.data);
+
+        allow delete: if isOwner(uid);
+
+        // 6. Hisubot Chat Messages
+        match /messages/{msgId} {
+          allow read: if isOwner(uid);
+
+          allow create: if isOwner(uid) &&
+                           conversationDocExists(uid, convId) &&
+                           isValidChatMessage(request.resource.data);
+
+          allow update: if isOwner(uid) &&
+                           areImmutableFieldsUnchanged(['isUser', 'timestamp']) &&
+                           isValidChatMessage(request.resource.data);
+
+          allow delete: if isOwner(uid);
+        }
+      }
+    }
+
+    // 7. Public Leaderboard (Authenticated Read Only, Zero PII Allowed)
+    match /leaderboard/{uid} {
+      allow read: if isAuthenticated();
+
+      allow create: if isOwner(uid) &&
+                       uidUnchanged() &&
+                       isValidLeaderboardEntry(request.resource.data, uid);
+
+      allow update: if isOwner(uid) &&
+                       uidNotModified() &&
+                       isValidLeaderboardEntry(request.resource.data, uid);
+
+      allow delete: if isOwner(uid);
+    }
+
+    // 8. Catch-All Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

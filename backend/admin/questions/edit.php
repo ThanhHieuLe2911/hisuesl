@@ -10,6 +10,7 @@ $values = ['cefr_level' => $question['cefr_level'],
     'unit_id' => $question['unit_id'], 'type' => $question['type'],
     'question_text' => $question['question_text'], 'correct_answer' => $question['correct_answer'],
     'options' => '',
+    'explanation' => $question['explanation'] ?? '',
 ];
 try { $values['type'] = ContentRules::questionType($values['type']); } catch (InvalidArgumentException $e) { $errors[] = $e->getMessage(); }
 $options = json_decode($question['options'] ?? '[]', true);
@@ -96,6 +97,12 @@ include __DIR__ . '/../partials/header.php';
             <label>Options (Các lựa chọn)</label>
             <textarea name="options" class="form-control" rows="4" id="optionsField"><?= htmlspecialchars($values['options']) ?></textarea>
             <p class="form-hint">Mỗi dòng là một option. Trắc nghiệm/nghe: Correct Answer phải trùng một option; dấu * là tùy chọn. Arrange: nhập đáp án theo thứ tự đúng, dạng câu hoặc mảng JSON nếu option gồm nhiều từ. Typing: không lưu options.</p>
+        </div>
+
+        <div class="form-group">
+            <label>Giải thích đáp án (Explanation — tùy chọn)</label>
+            <textarea name="explanation" class="form-control" rows="2"
+                      placeholder="Nhập giải thích ngữ pháp/từ vựng hiển thị sau khi học viên trả lời..."><?= htmlspecialchars($values['explanation']) ?></textarea>
         </div>
 
         <div class="card" style="background:#fafafa;padding:16px;margin-top:8px;" id="previewCard">

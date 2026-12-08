@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,10 +6,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
+import 'package:hisuesl/core/models/cefr_level.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
 import 'package:hisuesl/features/auth/screens/login_screen.dart';
 import 'package:hisuesl/features/home/services/achievement_service.dart';
+import 'package:hisuesl/features/learn/services/level_progression_service.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
+import 'package:hisuesl/widgets/user_avatar.dart';
 import 'edit_profile_screen.dart';
 import 'package:hisuesl/core/services/notification_service.dart';
 
@@ -23,22 +25,36 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final AchievementService _achievementService = AchievementService();
-  bool _hasCheckedAchievements = false;
+  final LevelProgressionService _progressionService = LevelProgressionService();
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _userStream;
+  String? _lastAchievementSignature;
+  bool _checkingAchievements = false;
 
   // --- BIẾN CÀI ĐẶT ---
   bool _isSoundEnabled = true;
+  bool _isReminderEnabled = false;
   TimeOfDay _reminderTime = const TimeOfDay(hour: 20, minute: 0);
 
   @override
   void initState() {
     super.initState();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _userStream = FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .snapshots();
+    }
     _loadSettings();
   }
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _isSoundEnabled = prefs.getBool('isSoundEnabled') ?? true;
+      _isReminderEnabled = prefs.getBool('isReminderEnabled') ??
+          prefs.containsKey('reminderHour');
       final int hour = prefs.getInt('reminderHour') ?? 20;
       final int minute = prefs.getInt('reminderMinute') ?? 0;
       _reminderTime = TimeOfDay(hour: hour, minute: minute);
@@ -48,7 +64,189 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _toggleSound(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isSoundEnabled', value);
-    setState(() => _isSoundEnabled = value);
+    if (mounted) setState(() => _isSoundEnabled = value);
+  }
+
+  Future<void> _toggleReminder(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isReminderEnabled', enabled);
+    if (enabled) {
+      await prefs.setInt('reminderHour', _reminderTime.hour);
+      await prefs.setInt('reminderMinute', _reminderTime.minute);
+      await NotificationService().scheduleDailyNotification(
+        _reminderTime.hour,
+        _reminderTime.minute,
+      );
+    } else {
+      await NotificationService().cancelAll();
+    }
+    if (!mounted) return;
+    setState(() => _isReminderEnabled = enabled);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          enabled
+              ? "Đã bật nhắc nhở học tập lúc ${_formatTime(_reminderTime)}!"
+              : "Đã tắt thông báo nhắc nhở học tập.",
+          style: GoogleFonts.dongle(fontSize: 24, color: Colors.white),
+        ),
+        backgroundColor: enabled ? AppColors.primary : Colors.grey.shade700,
+      ),
+    );
+  }
+
+  void _showLevelSwitcherSheet(String currentLevel) {
+    final currentCode = CefrLevel.parse(currentLevel);
+    bool switching = false;
+
+    AppBottomSheet.show(
+      context: context,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Container(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(child: AppBottomSheet.handleBar(width: 48)),
+              const SizedBox(height: 16),
+              Text(
+                "Chọn trình độ học tập",
+                style: GoogleFonts.dongle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textMain,
+                  height: 1.0,
+                ),
+              ),
+              Text(
+                "Tiến độ học và kết quả Quiz của các cấp độ cũ luôn được bảo toàn.",
+                style: GoogleFonts.dongle(
+                  fontSize: 22,
+                  color: Colors.grey.shade600,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ...CefrLevel.codes.map((code) {
+                final isCurrent = currentCode == code;
+                final label = CefrLevel.labels[code] ?? code;
+                final desc = CefrLevel.descriptions[code] ?? '';
+                return GestureDetector(
+                  onTap: (switching || isCurrent)
+                      ? null
+                      : () async {
+                          setSheetState(() => switching = true);
+                          try {
+                            await _progressionService.switchLevel(code);
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    "Đã chuyển sang trình độ $label!",
+                                    style: GoogleFonts.dongle(
+                                        fontSize: 24, color: Colors.white),
+                                  ),
+                                  backgroundColor: AppColors.primary,
+                                ),
+                              );
+                            }
+                          } catch (_) {
+                            setSheetState(() => switching = false);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      "Không đổi được trình độ. Vui lòng thử lại."),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isCurrent
+                          ? AppColors.primary.withValues(alpha: 0.08)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isCurrent
+                            ? AppColors.primary
+                            : Colors.grey.shade200,
+                        width: isCurrent ? 2 : 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: isCurrent
+                                ? AppColors.primary
+                                : Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            code,
+                            style: GoogleFonts.dongle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color:
+                                  isCurrent ? Colors.white : AppColors.textMain,
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label,
+                                style: GoogleFonts.dongle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                  color: isCurrent
+                                      ? AppColors.primary
+                                      : AppColors.textMain,
+                                  height: 1.0,
+                                ),
+                              ),
+                              Text(
+                                desc,
+                                style: GoogleFonts.dongle(
+                                  fontSize: 20,
+                                  color: Colors.grey.shade600,
+                                  height: 1.05,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isCurrent)
+                          const Icon(Icons.check_circle_rounded,
+                              color: AppColors.primary, size: 24),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // --- HÀM CHỌN GIỜ HIỆN ĐẠI (CUPERTINO STYLE) ---
@@ -91,6 +289,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     onPressed: () async {
                       final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('isReminderEnabled', true);
                       await prefs.setInt('reminderHour', pendingReminderTime.hour);
                       await prefs.setInt('reminderMinute', pendingReminderTime.minute);
 
@@ -101,9 +300,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                       if (mounted) {
                         setState(() {
+                          _isReminderEnabled = true;
                           _reminderTime = pendingReminderTime;
                         });
-                        Navigator.pop(context);
+                        if (builder.mounted) Navigator.pop(builder);
                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                           content: Text("Đã đặt nhắc nhở lúc ${_formatTime(pendingReminderTime)}!", style: GoogleFonts.dongle(fontSize: 24, color: Colors.white)),
                           backgroundColor: AppColors.primary,
@@ -206,38 +406,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return const Center(child: Text("Vui lòng đăng nhập"));
 
-    return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance.collection('users').doc(user.uid).snapshots(),
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _userStream,
       builder: (context, snapshot) {
         if (!snapshot.hasData) return const Scaffold(backgroundColor: AppColors.background, body: Center(child: CircularProgressIndicator(color: AppColors.primary)));
 
-        final data = snapshot.data!.data() as Map<String, dynamic>?;
+        final data = snapshot.data!.data();
         if (data == null) return const SizedBox();
-
-        if (!_hasCheckedAchievements) {
-          _hasCheckedAchievements = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) async {
-            List<String> newUnlocked = await _achievementService.checkAndClaimAchievements(data);
-            if (newUnlocked.isNotEmpty && mounted) {
-              _showAchievementDialog(newUnlocked);
-            }
-          });
-        }
 
         final String name = data['name'] ?? "Người dùng";
         final String email = data['email'] ?? "Chưa có email";
         final String level = data['level'] ?? "Chưa chọn";
-        final int totalPoints = data['totalPoints'] ?? 0;
-        final int streak = data['dayStreak'] ?? 0;
-        final List<dynamic> learnedList = data['learnedUnits'] ?? [];
+        final int totalPoints = (data['totalPoints'] as num?)?.toInt() ?? 0;
+        final int streak = (data['dayStreak'] as num?)?.toInt() ?? 0;
+        final List<dynamic> learnedList = (data['learnedUnits'] as List?) ?? [];
         final int learnedCount = learnedList.length;
-        final List<dynamic> claimedAchievements = data['achievements'] ?? [];
+        final List<dynamic> claimedAchievements = (data['achievements'] as List?) ?? [];
 
-        final String? avatarBase64 = data['avatarBase64'];
-        ImageProvider? avatarImage;
-        if (avatarBase64 != null && avatarBase64.isNotEmpty) {
-          try { avatarImage = MemoryImage(base64Decode(avatarBase64)); } catch (e) { print(e); }
+        final sig = '$streak|$totalPoints|$learnedCount|${claimedAchievements.length}';
+        if (!_checkingAchievements &&
+            sig != _lastAchievementSignature &&
+            _achievementService.hasPendingAchievements(data)) {
+          _lastAchievementSignature = sig;
+          _checkingAchievements = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            try {
+              final newUnlocked =
+                  await _achievementService.checkAndClaimAchievements(data);
+              if (newUnlocked.isNotEmpty && mounted) {
+                _showAchievementDialog(newUnlocked);
+              }
+            } finally {
+              _checkingAchievements = false;
+            }
+          });
         }
+
+        final String? avatarUrl = data['avatarUrl'] as String?;
+        final String? avatarBase64 = data['avatarBase64'] as String?;
 
         final String rankTitle = _getRankTitle(totalPoints);
         final List<dynamic> progressData = _getRankProgress(totalPoints);
@@ -262,16 +468,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   child: Column(
                     children: [
-                      Container(
-                        width: 110, height: 110,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 4),
-                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 10, offset: const Offset(0, 5))],
-                          image: avatarImage != null ? DecorationImage(image: avatarImage, fit: BoxFit.cover) : null,
-                        ),
-                        child: avatarImage == null ? const Icon(Icons.person, size: 60, color: Colors.grey) : null,
+                      UserAvatar(
+                        avatarUrl: avatarUrl,
+                        avatarBase64: avatarBase64,
+                        name: name,
+                        radius: 55,
+                        borderColor: Colors.white,
+                        borderWidth: 4,
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -280,7 +483,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Text(name, style: GoogleFonts.dongle(fontSize: 42, fontWeight: FontWeight.bold, height: 1.0, color: Colors.white)),
                           const SizedBox(width: 8),
                           GestureDetector(
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfileScreen(currentName: name, currentAvatarBase64: avatarBase64))),
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfileScreen(currentName: name, currentAvatarUrl: avatarUrl, currentAvatarBase64: avatarBase64))),
                             child: Container(
                               padding: const EdgeInsets.all(4),
                               decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
@@ -292,17 +495,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Text(email, style: GoogleFonts.dongle(fontSize: 24, color: Colors.white.withOpacity(0.9), height: 1.0)),
 
                       const SizedBox(height: 8),
-                      // LEVEL BADGE
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                        decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.white.withOpacity(0.3))
-                        ),
-                        child: Text(
-                          "Level: $level",
-                          style: GoogleFonts.dongle(fontSize: 22, color: Colors.white, fontWeight: FontWeight.bold, height: 1.0),
+                      // LEVEL BADGE (bấm để đổi trình độ CEFR mà không mất tiến độ cũ)
+                      GestureDetector(
+                        onTap: () => _showLevelSwitcherSheet(level),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "Trình độ: ${CefrLevel.labelOf(level)}",
+                                style: GoogleFonts.dongle(
+                                  fontSize: 22,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.0,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.swap_horiz_rounded,
+                                  color: Colors.white, size: 18),
+                            ],
+                          ),
                         ),
                       )
                     ],
@@ -489,27 +711,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   child: Icon(Icons.volume_up_rounded, color: Colors.blue.shade400),
                                 ),
                                 value: _isSoundEnabled,
-                                activeColor: AppColors.primary,
+                                activeThumbColor: AppColors.primary,
                                 onChanged: _toggleSound,
                               ),
                               Divider(height: 1, color: Colors.grey.shade100),
 
-                              // MODER REMINDER PICKER
-                              ListTile(
-                                onTap: _showModernTimePicker,
+                              // REMINDER TOGGLE + TIME PICKER
+                              SwitchListTile(
                                 title: Text("Nhắc nhở học tập", style: GoogleFonts.dongle(fontSize: 26, height: 1.0)),
-                                subtitle: Text("Hằng ngày vào lúc ${_formatTime(_reminderTime)}", style: GoogleFonts.dongle(fontSize: 20, color: AppColors.primary, height: 1.0)),
-                                leading: Container(
+                                subtitle: Text(
+                                  _isReminderEnabled
+                                      ? "Hằng ngày vào lúc ${_formatTime(_reminderTime)}"
+                                      : "Đang tắt thông báo nhắc học",
+                                  style: GoogleFonts.dongle(
+                                    fontSize: 20,
+                                    color: _isReminderEnabled ? AppColors.primary : Colors.grey,
+                                    height: 1.0,
+                                  ),
+                                ),
+                                secondary: Container(
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(color: Colors.orange.shade50, shape: BoxShape.circle),
                                   child: Icon(Icons.alarm_rounded, color: Colors.orange.shade400),
                                 ),
-                                trailing: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                  decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
-                                  child: Text(_formatTime(_reminderTime), style: GoogleFonts.dongle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87, height: 1.0)),
-                                ),
+                                value: _isReminderEnabled,
+                                activeThumbColor: AppColors.primary,
+                                onChanged: _toggleReminder,
                               ),
+                              if (_isReminderEnabled) ...[
+                                Divider(height: 1, color: Colors.grey.shade100),
+                                ListTile(
+                                  onTap: _showModernTimePicker,
+                                  title: Text("Giờ nhắc học", style: GoogleFonts.dongle(fontSize: 24, color: Colors.grey.shade700, height: 1.0)),
+                                  leading: const SizedBox(width: 40),
+                                  trailing: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                    decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
+                                    child: Text(_formatTime(_reminderTime), style: GoogleFonts.dongle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87, height: 1.0)),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -519,8 +760,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         // LOGOUT
                         GestureDetector(
                           onTap: () async {
+                            final nav = Navigator.of(context);
+                            try {
+                              await NotificationService().cancelAll();
+                            } catch (_) {}
                             await AuthService().logout();
-                            if (mounted) Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false);
+                            if (mounted) {
+                              nav.pushAndRemoveUntil(
+                                MaterialPageRoute(
+                                    builder: (_) => const LoginScreen()),
+                                (route) => false,
+                              );
+                            }
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),

@@ -4,6 +4,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../widgets/ipa_text.dart';
 import '../models/topic_model.dart';
 import '../models/vocab_model.dart';
 import '../services/vocab_service.dart';
@@ -30,6 +31,13 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
   void initState() {
     super.initState();
     _initTts();
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _flutterTts.stop();
+    super.dispose();
   }
 
   void _initTts() async {
@@ -273,26 +281,33 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
               children: [
                 if (isFront) ...[
                   // Từ vựng to hơn nữa
-                  Text(vocab.word,
-                      style: GoogleFonts.dongle(
-                          fontSize: 70,
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.bold,
-                          height: 1.0)),
-                  const SizedBox(height: 10),
-                  // Phiên âm
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: BorderRadius.circular(12)),
-                    child: Text(vocab.pronunciation,
-                        style: const TextStyle(
-                            fontSize: 22,
-                            color: Colors.grey,
-                            fontStyle: FontStyle.italic)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Text(vocab.word,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.dongle(
+                            fontSize: 70,
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.bold,
+                            height: 1.0)),
                   ),
+                  const SizedBox(height: 10),
+                  // Phiên âm IPA (dùng Noto Sans để hiển thị đủ ký tự phiên âm quốc tế)
+                  if (vocab.pronunciation.trim().isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 6),
+                      decoration: BoxDecoration(
+                          color: Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(12)),
+                      child: IpaText.pure(
+                        vocab.pronunciation,
+                        fontSize: 18,
+                        color: Colors.blueGrey.shade600,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   const SizedBox(height: 40),
                   // Nút Loa to hơn, nổi bật hơn
                   GestureDetector(

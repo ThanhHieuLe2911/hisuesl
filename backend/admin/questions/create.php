@@ -3,7 +3,7 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 $errors = [];
 $types = ContentRules::QUESTION_TYPES;
 $topics = $db->query('SELECT id, title FROM topics ORDER BY id')->fetchAll();
-$values = ['cefr_level' => '', 'unit_id' => '', 'type' => 'multipleChoice', 'question_text' => '', 'correct_answer' => '', 'options' => ''];
+$values = ['cefr_level' => '', 'unit_id' => '', 'type' => 'multipleChoice', 'question_text' => '', 'correct_answer' => '', 'options' => '', 'explanation' => ''];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errors = [];
     $values = formValues($values);
@@ -85,6 +85,12 @@ VD:
 Banana
 Orange"><?= htmlspecialchars($values['options']) ?></textarea>
             <p class="form-hint">Mỗi dòng là một option. Trắc nghiệm/nghe: Correct Answer phải trùng một option; dấu * là tùy chọn. Arrange: nhập đáp án theo thứ tự đúng, dạng câu hoặc mảng JSON nếu option gồm nhiều từ. Typing: không lưu options.</p>
+        </div>
+
+        <div class="form-group">
+            <label>Giải thích đáp án (Explanation — tùy chọn)</label>
+            <textarea name="explanation" class="form-control" rows="2"
+                      placeholder="VD: 'Hello' nghĩa là Xin chào, dùng khi gặp mặt lần đầu hoặc chào hỏi thông thường."><?= htmlspecialchars($values['explanation']) ?></textarea>
         </div>
 
         <!-- Preview -->
