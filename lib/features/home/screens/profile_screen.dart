@@ -10,7 +10,6 @@ import 'package:hisuesl/core/models/cefr_level.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
 import 'package:hisuesl/features/auth/screens/login_screen.dart';
 import 'package:hisuesl/features/home/services/achievement_service.dart';
-import 'package:hisuesl/features/learn/services/level_progression_service.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
 import 'package:hisuesl/widgets/user_avatar.dart';
 import 'edit_profile_screen.dart';
@@ -25,7 +24,6 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final AchievementService _achievementService = AchievementService();
-  final LevelProgressionService _progressionService = LevelProgressionService();
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _userStream;
   String? _lastAchievementSignature;
   bool _checkingAchievements = false;
@@ -95,157 +93,249 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _showLevelSwitcherSheet(String currentLevel) {
-    final currentCode = CefrLevel.parse(currentLevel);
-    bool switching = false;
+  void _showLevelInfoSheet(String currentLevel) {
+    final benchmark = CefrLevel.benchmarkOf(currentLevel);
+    if (benchmark == null) return;
+    final nextCode = CefrLevel.nextLevel(benchmark.code);
 
     AppBottomSheet.show(
       context: context,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Container(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+      builder: (sheetCtx) => SafeArea(
+        top: false,
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetCtx).size.height * 0.82,
+          ),
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 20),
           decoration: const BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(child: AppBottomSheet.handleBar(width: 48)),
-              const SizedBox(height: 16),
-              Text(
-                "Chọn trình độ học tập",
-                style: GoogleFonts.dongle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textMain,
-                  height: 1.0,
-                ),
-              ),
-              Text(
-                "Tiến độ học và kết quả Quiz của các cấp độ cũ luôn được bảo toàn.",
-                style: GoogleFonts.dongle(
-                  fontSize: 22,
-                  color: Colors.grey.shade600,
-                  height: 1.1,
-                ),
-              ),
-              const SizedBox(height: 14),
-              ...CefrLevel.codes.map((code) {
-                final isCurrent = currentCode == code;
-                final label = CefrLevel.labels[code] ?? code;
-                final desc = CefrLevel.descriptions[code] ?? '';
-                return GestureDetector(
-                  onTap: (switching || isCurrent)
-                      ? null
-                      : () async {
-                          setSheetState(() => switching = true);
-                          try {
-                            await _progressionService.switchLevel(code);
-                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    "Đã chuyển sang trình độ $label!",
-                                    style: GoogleFonts.dongle(
-                                        fontSize: 24, color: Colors.white),
-                                  ),
-                                  backgroundColor: AppColors.primary,
-                                ),
-                              );
-                            }
-                          } catch (_) {
-                            setSheetState(() => switching = false);
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                      "Không đổi được trình độ. Vui lòng thử lại."),
-                                ),
-                              );
-                            }
-                          }
-                        },
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isCurrent
-                          ? AppColors.primary.withValues(alpha: 0.08)
-                          : Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isCurrent
-                            ? AppColors.primary
-                            : Colors.grey.shade200,
-                        width: isCurrent ? 2 : 1.5,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(child: AppBottomSheet.handleBar(width: 48)),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        benchmark.code,
+                        style: GoogleFonts.dongle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          height: 1.0,
+                        ),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: isCurrent
-                                ? AppColors.primary
-                                : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            code,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            benchmark.title,
                             style: GoogleFonts.dongle(
-                              fontSize: 24,
+                              fontSize: 30,
                               fontWeight: FontWeight.bold,
-                              color:
-                                  isCurrent ? Colors.white : AppColors.textMain,
+                              color: AppColors.textMain,
                               height: 1.0,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                label,
-                                style: GoogleFonts.dongle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.bold,
-                                  color: isCurrent
-                                      ? AppColors.primary
-                                      : AppColors.textMain,
-                                  height: 1.0,
-                                ),
-                              ),
-                              Text(
-                                desc,
-                                style: GoogleFonts.dongle(
-                                  fontSize: 20,
-                                  color: Colors.grey.shade600,
-                                  height: 1.05,
-                                ),
-                              ),
-                            ],
+                          Text(
+                            "Khung năng lực ngoại ngữ CEFR",
+                            style: GoogleFonts.dongle(
+                              fontSize: 21,
+                              color: AppColors.primary,
+                              height: 1.0,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  benchmark.summary,
+                  style: GoogleFonts.dongle(
+                    fontSize: 23,
+                    color: Colors.grey.shade700,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  "Quy đổi chứng chỉ tham chiếu",
+                  style: GoogleFonts.dongle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textMain,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      _buildCertRow("IELTS", benchmark.ielts),
+                      Divider(height: 14, color: Colors.blue.shade100),
+                      _buildCertRow("TOEIC", benchmark.toeic),
+                      Divider(height: 14, color: Colors.blue.shade100),
+                      _buildCertRow("TOEFL iBT", benchmark.toeflIbt),
+                      Divider(height: 14, color: Colors.blue.shade100),
+                      _buildCertRow("Cambridge", benchmark.cambridge),
+                      Divider(height: 14, color: Colors.blue.shade100),
+                      _buildCertRow("VSTEP", benchmark.vstep),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  "Năng lực ở trình độ ${benchmark.code}",
+                  style: GoogleFonts.dongle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textMain,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ...benchmark.skills.map(
+                  (skill) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 3),
+                          child: Icon(
+                            Icons.check_circle_rounded,
+                            size: 18,
+                            color: Colors.green,
                           ),
                         ),
-                        if (isCurrent)
-                          const Icon(Icons.check_circle_rounded,
-                              color: AppColors.primary, size: 24),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            skill,
+                            style: GoogleFonts.dongle(
+                              fontSize: 22,
+                              color: Colors.grey.shade800,
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                );
-              }),
-            ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.amber.shade200),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.emoji_events_rounded,
+                          color: Colors.amber, size: 22),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          nextCode != null
+                              ? "Hoàn thành 100% bài kiểm tra các chủ đề ${benchmark.code} và mở Rương thưởng cuối lộ trình để chính thức lên cấp $nextCode nhé!"
+                              : "Bạn đang ở trình độ cao nhất (${benchmark.code}) trong lộ trình hiện tại của HisuESL!",
+                          style: GoogleFonts.dongle(
+                            fontSize: 22,
+                            color: Colors.amber.shade900,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                    onPressed: () => Navigator.pop(sheetCtx),
+                    child: Text(
+                      "ĐÃ HIỂU",
+                      style: GoogleFonts.dongle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        height: 1.0,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildCertRow(String certName, String equivalentScore) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 96,
+          child: Text(
+            certName,
+            style: GoogleFonts.dongle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+              color: Colors.blueGrey.shade700,
+              height: 1.0,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            equivalentScore,
+            textAlign: TextAlign.right,
+            style: GoogleFonts.dongle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: AppColors.primary,
+              height: 1.0,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -495,9 +585,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Text(email, style: GoogleFonts.dongle(fontSize: 24, color: Colors.white.withOpacity(0.9), height: 1.0)),
 
                       const SizedBox(height: 8),
-                      // LEVEL BADGE (bấm để đổi trình độ CEFR mà không mất tiến độ cũ)
+                      // LEVEL BADGE (bấm để xem chi tiết khung CEFR & quy đổi chứng chỉ quốc tế)
                       GestureDetector(
-                        onTap: () => _showLevelSwitcherSheet(level),
+                        onTap: () => _showLevelInfoSheet(level),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 4),
@@ -521,8 +611,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              const Icon(Icons.swap_horiz_rounded,
-                                  color: Colors.white, size: 18),
+                              const Icon(Icons.info_outline_rounded,
+                                  color: Colors.white, size: 17),
                             ],
                           ),
                         ),

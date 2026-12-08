@@ -5,7 +5,9 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/core/models/cefr_level.dart';
+import 'package:hisuesl/features/auth/screens/login_screen.dart';
 import 'package:hisuesl/features/home/services/achievement_service.dart';
+import 'package:hisuesl/features/home/widgets/heart_shop_sheet.dart';
 import 'package:hisuesl/features/learn/services/level_progression_service.dart';
 import 'package:hisuesl/features/learn/services/quiz_service.dart';
 import 'package:hisuesl/widgets/ipa_markdown.dart';
@@ -17,16 +19,85 @@ void main() {
   });
 
   group('CefrLevel helpers', () {
-    test('provides descriptions, labels, nextLevel and chest bonuses', () {
+    test('provides descriptions, labels, benchmarks, nextLevel and chest bonuses', () {
       for (final code in CefrLevel.codes) {
         expect(CefrLevel.labels[code], isNotEmpty);
         expect(CefrLevel.descriptions[code], isNotEmpty);
         expect(CefrLevel.bonusForChest(code), greaterThan(0));
+        final bm = CefrLevel.benchmarkOf(code);
+        expect(bm, isNotNull);
+        expect(bm!.ielts, isNotEmpty);
+        expect(bm.toeic, isNotEmpty);
+        expect(bm.toeflIbt, isNotEmpty);
+        expect(bm.cambridge, isNotEmpty);
+        expect(bm.vstep, isNotEmpty);
+        expect(bm.skills, isNotEmpty);
       }
       expect(CefrLevel.nextLevel('A1'), 'A2');
       expect(CefrLevel.nextLevel('A2'), 'B1');
       expect(CefrLevel.nextLevel('B1'), 'B2');
       expect(CefrLevel.nextLevel('B2'), isNull);
+    });
+  });
+
+  group('UI Regression Guards (HeartShopSheet & ForgotPasswordDialog)', () {
+    testWidgets('HeartShopSheet renders cleanly at 360px width without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: HeartShopSheet(currentPoints: 18830, currentHearts: 5),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Cửa hàng Tim'), findsOneWidget);
+      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('18830'), findsOneWidget);
+      expect(find.text('Tim đã đầy (5/5), chưa cần mua thêm!'), findsOneWidget);
+    });
+
+    testWidgets('ForgotPasswordDialog closes cleanly on cancel without controller crash',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => ElevatedButton(
+                onPressed: () {
+                  showDialog<String>(
+                    context: ctx,
+                    builder: (_) => ForgotPasswordDialog(
+                      initialEmail: 'genos@gmail.com',
+                      onSendReset: (_) async => 'Success',
+                    ),
+                  );
+                },
+                child: const Text('OPEN'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OPEN'));
+      await tester.pumpAndSettle();
+      expect(find.text('Quên mật khẩu'), findsOneWidget);
+
+      await tester.tap(find.text('HỦY'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Quên mật khẩu'), findsNothing);
     });
   });
 
@@ -156,9 +227,7 @@ void main() {
       expect(lb['level'], 'A2');
       expect(lb['totalPoints'], 100 + CefrLevel.bonusForChest('A1'));
 
-      // Switch back to A1 -> old A1 progress preserved; re-opening chest gives 0 bonus
-      await service.switchLevel('A1');
-      expect((await db.collection('users').doc('u1').get()).data()?['level'], 'A1');
+      // Re-opening A1 chest (even if level is ever re-checked) gives 0 duplicate bonus
       final progressStillThere = await db
           .collection('users')
           .doc('u1')

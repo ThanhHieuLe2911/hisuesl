@@ -157,48 +157,4 @@ class LevelProgressionService {
       totalCount: totalCount,
     );
   }
-
-  /// Switches the active CEFR level without resetting or erasing any existing
-  /// `unitProgress` documents from other CEFR levels.
-  Future<String> switchLevel(String targetLevel) async {
-    final code = CefrLevel.require(targetLevel);
-    final user = _auth.currentUser;
-    if (user == null) {
-      throw StateError('Vui lòng đăng nhập để đổi trình độ.');
-    }
-
-    final userRef = _firestore.collection('users').doc(user.uid);
-    final leaderboardRef = _firestore.collection('leaderboard').doc(user.uid);
-
-    await _firestore.runTransaction((tx) async {
-      final snap = await tx.get(userRef);
-      final data = snap.data() ?? <String, dynamic>{};
-      final name = (data['name'] as String?) ?? user.displayName ?? 'Người học HisuESL';
-      final totalPoints = (data['totalPoints'] as num?)?.toInt() ?? 0;
-      final dayStreak = (data['dayStreak'] as num?)?.toInt() ?? 0;
-
-      if (snap.exists) {
-        tx.update(userRef, {'level': code});
-      } else {
-        tx.set(userRef, {'level': code}, SetOptions(merge: true));
-      }
-      tx.set(
-        leaderboardRef,
-        {
-          'uid': user.uid,
-          'name': name.isEmpty ? 'Người học HisuESL' : name,
-          'totalPoints': totalPoints,
-          'dayStreak': dayStreak,
-          'level': code,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
-    });
-
-    if (_syncBackend) {
-      await _resolvedAuthService.syncCurrentUserToBackend();
-    }
-    return code;
-  }
 }

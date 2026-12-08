@@ -74,117 +74,19 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _showForgotPasswordDialog() {
-    final resetEmailCtrl = TextEditingController(text: _emailCtrl.text.trim());
-    bool sending = false;
-
-    showDialog(
+  Future<void> _showForgotPasswordDialog() async {
+    final sentEmail = await showDialog<String>(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: Text(
-            "Quên mật khẩu",
-            style: GoogleFonts.dongle(
-              fontSize: 34,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textMain,
-              height: 1.0,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu:",
-                style: GoogleFonts.dongle(
-                  fontSize: 23,
-                  color: Colors.grey.shade700,
-                  height: 1.15,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: resetEmailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(
-                  hintText: "example@email.com",
-                  prefixIcon: const Icon(Icons.email_outlined),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: sending ? null : () => Navigator.of(dialogCtx).pop(),
-              child: Text(
-                "HỦY",
-                style: GoogleFonts.dongle(
-                  fontSize: 24,
-                  color: Colors.grey.shade600,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: sending
-                  ? null
-                  : () async {
-                      final email = resetEmailCtrl.text.trim();
-                      if (email.isEmpty || !email.contains('@')) {
-                        CustomSnackBar.error(
-                            context, "Vui lòng nhập địa chỉ email hợp lệ!");
-                        return;
-                      }
-                      setDialogState(() => sending = true);
-                      final res = await AuthService().sendPasswordReset(email);
-                      if (!mounted) return;
-                      if (res == 'Success') {
-                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
-                        CustomSnackBar.success(
-                          context,
-                          "Đã gửi liên kết đặt lại mật khẩu tới $email!",
-                        );
-                      } else {
-                        if (dialogCtx.mounted) {
-                          setDialogState(() => sending = false);
-                        }
-                        CustomSnackBar.error(context, res);
-                      }
-                    },
-              child: sending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2,
-                      ),
-                    )
-                  : Text(
-                      "GỬI EMAIL",
-                      style: GoogleFonts.dongle(
-                        fontSize: 24,
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-            ),
-          ],
-        ),
+      builder: (_) => ForgotPasswordDialog(
+        initialEmail: _emailCtrl.text.trim(),
       ),
-    ).then((_) => resetEmailCtrl.dispose());
+    );
+    if (sentEmail != null && sentEmail.isNotEmpty && mounted) {
+      CustomSnackBar.success(
+        context,
+        "Đã gửi liên kết đặt lại mật khẩu tới $sentEmail!",
+      );
+    }
   }
 
   @override
@@ -313,6 +215,169 @@ class _LoginScreenState extends State<LoginScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Dialog riêng quản lý vòng đời `TextEditingController` trong `State.dispose()`
+/// để tránh lỗi dispose sớm khi dialog đang chạy animation đóng.
+class ForgotPasswordDialog extends StatefulWidget {
+  final String initialEmail;
+  final Future<String> Function(String email)? onSendReset;
+
+  const ForgotPasswordDialog({
+    super.key,
+    this.initialEmail = '',
+    this.onSendReset,
+  });
+
+  @override
+  State<ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
+  late final TextEditingController _emailCtrl =
+      TextEditingController(text: widget.initialEmail);
+  bool _sending = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() => _errorText = "Vui lòng nhập địa chỉ email hợp lệ!");
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _errorText = null;
+    });
+    final sender = widget.onSendReset ?? AuthService().sendPasswordReset;
+    final res = await sender(email);
+    if (!mounted) return;
+    if (res == 'Success') {
+      Navigator.of(context).pop(email);
+    } else {
+      setState(() {
+        _sending = false;
+        _errorText = res;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: Text(
+        "Quên mật khẩu",
+        style: GoogleFonts.dongle(
+          fontSize: 34,
+          fontWeight: FontWeight.bold,
+          color: AppColors.textMain,
+          height: 1.0,
+        ),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu:",
+              style: GoogleFonts.dongle(
+                fontSize: 23,
+                color: Colors.grey.shade700,
+                height: 1.15,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _emailCtrl,
+              enabled: !_sending,
+              keyboardType: TextInputType.emailAddress,
+              style: GoogleFonts.dongle(
+                fontSize: 26,
+                color: AppColors.textMain,
+                height: 1.1,
+              ),
+              decoration: InputDecoration(
+                hintText: "example@email.com",
+                hintStyle: GoogleFonts.dongle(
+                  fontSize: 25,
+                  color: Colors.grey.shade400,
+                  height: 1.1,
+                ),
+                errorText: _errorText,
+                errorStyle: GoogleFonts.dongle(
+                  fontSize: 21,
+                  color: Colors.red,
+                  height: 1.05,
+                ),
+                prefixIcon: const Icon(
+                  Icons.email_outlined,
+                  color: AppColors.primary,
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide:
+                      const BorderSide(color: AppColors.primary, width: 2),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _sending ? null : () => Navigator.of(context).pop(),
+          child: Text(
+            "HỦY",
+            style: GoogleFonts.dongle(
+              fontSize: 25,
+              color: Colors.grey.shade600,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: _sending ? null : _submit,
+          child: _sending
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2,
+                  ),
+                )
+              : Text(
+                  "GỬI EMAIL",
+                  style: GoogleFonts.dongle(
+                    fontSize: 25,
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }
