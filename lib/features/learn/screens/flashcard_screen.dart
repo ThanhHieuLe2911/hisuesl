@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../widgets/ipa_text.dart';
+import '../../speaking/widgets/speaking_practice_sheet.dart';
 import '../models/topic_model.dart';
 import '../models/vocab_model.dart';
 import '../services/vocab_service.dart';
@@ -46,6 +47,19 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
   }
 
   void _speak(String text) async => await _flutterTts.speak(text);
+
+  void _openSpeakingSheet(VocabModel vocab, {bool sentence = false}) {
+    _flutterTts.stop();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SpeakingPracticeSheet(
+        vocab: vocab,
+        initialPracticeSentence: sentence,
+      ),
+    );
+  }
 
   void _finishLesson() async {
     if (_saving) return;
@@ -308,24 +322,25 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                  const SizedBox(height: 40),
-                  // Nút Loa to hơn, nổi bật hơn
-                  GestureDetector(
-                    onTap: () => _speak(vocab.word),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(0.1),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                                color: AppColors.primary.withOpacity(0.2),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4))
-                          ]),
-                      child: const Icon(Icons.volume_up_rounded,
-                          color: AppColors.primary, size: 50),
-                    ),
+                  const SizedBox(height: 28),
+                  // Hàng nút Nghe mẫu & Tập đọc phát âm
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _buildCardActionButton(
+                        icon: Icons.volume_up_rounded,
+                        label: 'Nghe mẫu',
+                        color: AppColors.primary,
+                        onTap: () => _speak(vocab.word),
+                      ),
+                      const SizedBox(width: 24),
+                      _buildCardActionButton(
+                        icon: Icons.mic_rounded,
+                        label: 'Tập đọc',
+                        color: Colors.teal,
+                        onTap: () => _openSpeakingSheet(vocab),
+                      ),
+                    ],
                   ),
                 ] else ...[
                   // Mặt sau
@@ -345,7 +360,7 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                           fontSize: 26,
                           color: Colors.orange,
                           fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 24),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 30),
                     child: Text("Ex: ${vocab.exampleSentence}",
@@ -355,6 +370,30 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                             color: Colors.grey.shade600,
                             height: 1.2)),
                   ),
+                  if (vocab.exampleSentence.trim().isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.teal.shade700,
+                        side: BorderSide(color: Colors.teal.shade200),
+                        backgroundColor: Colors.teal.shade50,
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 6),
+                      ),
+                      onPressed: () =>
+                          _openSpeakingSheet(vocab, sentence: true),
+                      icon: const Icon(Icons.mic_rounded, size: 20),
+                      label: Text(
+                        'Tập đọc câu ví dụ',
+                        style: GoogleFonts.dongle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -391,6 +430,47 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                             fontSize: 24, color: Colors.grey.shade300))
                   ],
                 ))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCardActionButton({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.2),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Icon(icon, color: color, size: 38),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: GoogleFonts.dongle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: color,
+              height: 1.0,
+            ),
+          ),
         ],
       ),
     );

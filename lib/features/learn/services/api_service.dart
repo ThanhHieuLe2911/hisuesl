@@ -186,6 +186,7 @@ class ApiService {
     String endpoint,
     Map<String, dynamic> body, {
     bool auth = true,
+    void Function(Map<String, dynamic> event)? onDoneEvent,
   }) async* {
     final client = http.Client();
     try {
@@ -236,6 +237,7 @@ class ApiService {
                 yield text;
               }
               if (event['done'] == true) {
+                onDoneEvent?.call(event);
                 return;
               }
             }

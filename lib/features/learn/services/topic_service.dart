@@ -21,6 +21,10 @@ class TopicService {
 
   Future<List<TopicModel>> getAllTopics() => _topics(null, true);
 
+  Future<List<VocabModel>> getVocabulariesByUnit(int unitId,
+          {required String level}) =>
+      _getVocabs(unitId, CefrLevel.require(level));
+
   Future<List<TopicModel>> _topics(String? level, bool withVocabulary) async {
     final result =
         await ApiService.get('topics${level == null ? "" : "?level=$level"}');

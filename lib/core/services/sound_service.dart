@@ -1,4 +1,5 @@
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 
 class SoundService {
   // Singleton pattern để dùng chung 1 instance
@@ -6,18 +7,19 @@ class SoundService {
   factory SoundService() => _instance;
   SoundService._internal();
 
-  final AudioPlayer _player = AudioPlayer();
+  AudioPlayer? _player;
+  AudioPlayer get _audioPlayer => _player ??= AudioPlayer();
 
   // Hàm phát nhạc chung
   Future<void> _playSound(String fileName) async {
     try {
       // Stop nhạc đang phát trước đó (nếu có) để tránh chồng chéo
-      await _player.stop();
+      await _audioPlayer.stop();
       // Phát file từ assets/sounds/
-      await _player.play(AssetSource('sounds/$fileName'));
+      await _audioPlayer.play(AssetSource('sounds/$fileName'));
     } catch (e) {
       // In lỗi nếu không tìm thấy file hoặc lỗi thiết bị (không làm crash app)
-      print("Lỗi phát âm thanh: $e");
+      debugPrint("Lỗi phát âm thanh: $e");
     }
   }
 

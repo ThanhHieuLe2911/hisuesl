@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/features/learn/services/quiz_service.dart';
+import 'package:hisuesl/features/srs/screens/srs_review_screen.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
 
 class HeartShopSheet extends StatefulWidget {
@@ -77,15 +78,63 @@ class _HeartShopSheetState extends State<HeartShopSheet> {
         : 'Tự hồi 1 tim sau 10 phút';
 
     if (hearts == 0 && !canAffordMin) {
-      return _statusCard(
-        bg: Colors.orange.shade50,
-        border: Colors.orange.shade200,
-        icon: Icons.hourglass_bottom_rounded,
-        iconColor: Colors.orange.shade700,
-        title: 'Thiếu $pointsShort điểm để đổi tim',
-        titleColor: Colors.orange.shade900,
-        subtitle: '$regenHint • Ôn Flashcard/Hisubot miễn phí',
-        subtitleColor: Colors.orange.shade800,
+      return Column(
+        children: [
+          _statusCard(
+            bg: Colors.orange.shade50,
+            border: Colors.orange.shade200,
+            icon: Icons.hourglass_bottom_rounded,
+            iconColor: Colors.orange.shade700,
+            title: 'Thiếu $pointsShort điểm để đổi tim',
+            titleColor: Colors.orange.shade900,
+            subtitle: '$regenHint • Hoặc ôn câu sai nhận tim ngay!',
+            subtitleColor: Colors.orange.shade800,
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.indigo,
+                elevation: 0,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.psychology_alt_rounded,
+                  color: Colors.white, size: 20),
+              onPressed: () async {
+                final recovered = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const SrsReviewScreen(
+                      includeUpcoming: true,
+                      forHeartRecovery: true,
+                    ),
+                  ),
+                );
+                if (recovered == true && mounted) {
+                  Navigator.pop(context, true);
+                }
+              },
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'ÔN CÂU SAI NHẬN +1 TIM MIỄN PHÍ',
+                  maxLines: 1,
+                  style: GoogleFonts.dongle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     }
 
@@ -156,23 +205,20 @@ class _HeartShopSheetState extends State<HeartShopSheet> {
               children: [
                 Text(
                   title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dongle(
-                    fontSize: 23,
+                    fontSize: 22,
                     fontWeight: FontWeight.bold,
                     color: titleColor,
-                    height: 1.0,
+                    height: 1.05,
                   ),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.dongle(
-                    fontSize: 20,
+                    fontSize: 19,
                     color: subtitleColor,
-                    height: 1.05,
+                    height: 1.1,
                   ),
                 ),
               ],

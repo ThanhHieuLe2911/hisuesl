@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
 import 'app_typography.dart';
 import 'app_radius.dart';
@@ -167,8 +166,9 @@ class AppTheme {
 
   // ─── DIALOG THEME ───────────────────────────────────────────────────
 
-  static DialogTheme get dialogTheme => DialogTheme(
+  static DialogThemeData get dialogTheme => DialogThemeData(
     backgroundColor: Colors.white,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     shape: RoundedRectangleBorder(
       borderRadius: AppRadius.radiusLarge,
@@ -181,6 +181,7 @@ class AppTheme {
 
   static BottomSheetThemeData get bottomSheetTheme => const BottomSheetThemeData(
     backgroundColor: Colors.white,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
@@ -189,8 +190,9 @@ class AppTheme {
 
   // ─── CARD THEME ─────────────────────────────────────────────────────
 
-  static CardTheme get cardTheme => CardTheme(
+  static CardThemeData get cardTheme => CardThemeData(
     color: Colors.white,
+    surfaceTintColor: Colors.transparent,
     elevation: 0,
     shape: RoundedRectangleBorder(
       borderRadius: AppRadius.radiusMediumLarge,
@@ -258,30 +260,31 @@ class AppTheme {
   // CẢNH BÁO: Áp dụng toàn bộ theme này có thể thay đổi giao diện nhiều màn hình
   // Chỉ dùng sau khi đã migrate toàn bộ screen sang tokens mới
 
-  /// Light theme hoàn chỉnh
-  /// Dùng: MaterialApp(theme: AppTheme.light)
-  /// Nhưng CẦN test kỹ trước khi áp dụng toàn app
+  /// Light theme thống nhất của HisuESL (Material 3 với nền trắng sạch,
+  /// không ám tím surfaceTint và không ghi đè padding tùy biến của từng màn hình).
   static ThemeData get light => ThemeData(
     useMaterial3: true,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: scaffoldBackground,
-    appBarTheme: appBarTheme,
-    textTheme: textTheme,
-    inputDecorationTheme: inputDecorationTheme,
-    elevatedButtonTheme: elevatedButtonTheme,
-    textButtonTheme: textButtonTheme,
-    outlinedButtonTheme: outlinedButtonTheme,
-    snackBarTheme: snackBarTheme,
-    dialogTheme: dialogTheme,
-    bottomSheetTheme: bottomSheetTheme,
-    cardTheme: cardTheme,
+    dialogTheme: DialogThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.radiusLarge,
+      ),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+    ),
+    cardTheme: const CardThemeData(
+      color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+    ),
     dividerTheme: dividerTheme,
     progressIndicatorTheme: progressIndicatorTheme,
     switchTheme: switchTheme,
-    listTileTheme: listTileTheme,
-    chipTheme: chipTheme,
-    fontFamily: 'Dongle',
-    primarySwatch: Colors.blue,
+    snackBarTheme: snackBarTheme,
     brightness: Brightness.light,
   );
 
@@ -294,7 +297,7 @@ class AppTheme {
   ///   if (theme.isHisuESL) { ... }
 
   static bool isHisuESLTheme(BuildContext context) {
-    return Theme.of(context).fontFamily == 'Dongle';
+    return Theme.of(context).colorScheme.primary == AppColors.primary;
   }
 }
 

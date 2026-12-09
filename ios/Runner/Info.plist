@@ -41,6 +41,10 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HisuESL cần quyền Micro để bạn luyện nói và kiểm tra phát âm tiếng Anh.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>HisuESL sử dụng nhận diện giọng nói để chấm điểm phát âm từng từ giúp bạn.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

@@ -9,21 +9,28 @@ require_once __DIR__ . '/../config/environment.php';
 final class GeminiProxyService {
     private const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
-    public static function buildPayload(string $message, array $history, string $systemPrompt): array {
+    public static function buildPayload(string $message, array $history, string $systemPrompt, array $options = []): array {
+        $maxMsgChars = max(50, (int) ($options['max_message_chars'] ?? 1500));
+        $maxHistoryTurns = max(0, min(20, (int) ($options['max_history_turns'] ?? 12)));
+        $maxTurnChars = max(100, (int) ($options['max_turn_chars'] ?? 800));
+        $maxOutputTokens = (int) ($options['max_output_tokens'] ?? 0);
+
         $message = trim($message);
-        if ($message === '' || mb_strlen($message) > 4000) {
-            throw new InvalidArgumentException('Tin nhắn phải từ 1 đến 4000 ký tự.');
+        if ($message === '') {
+            throw new InvalidArgumentException('Vui lòng nhập nội dung tin nhắn.');
+        }
+        if (mb_strlen($message) > $maxMsgChars) {
+            throw new InvalidArgumentException("Tin nhắn tối đa {$maxMsgChars} ký tự ở chế độ này.");
         }
 
         $contents = [];
-        // Keep up to the 20 most recent turns for multi-turn memory
-        $slice = array_slice($history, -20);
+        $slice = $maxHistoryTurns > 0 ? array_slice($history, -$maxHistoryTurns) : [];
         foreach ($slice as $turn) {
             if (!is_array($turn)) continue;
             $role = ($turn['role'] ?? '') === 'model' ? 'model' : 'user';
             $text = trim((string) ($turn['text'] ?? ''));
             if ($text === '') continue;
-            if (mb_strlen($text) > 4000) $text = mb_substr($text, 0, 4000);
+            if (mb_strlen($text) > $maxTurnChars) $text = mb_substr($text, 0, $maxTurnChars);
 
             // Gemini 3.6+ requires alternating roles and starting with a user turn
             if (empty($contents) && $role === 'model') continue;
@@ -47,29 +54,34 @@ final class GeminiProxyService {
         if (!in_array($thinkingLevel, ['minimal', 'low', 'medium', 'high'], true)) {
             $thinkingLevel = 'minimal';
         }
+        $genConfig = [
+            'thinkingConfig' => ['thinkingLevel' => $thinkingLevel],
+        ];
+        if ($maxOutputTokens > 0) {
+            $genConfig['maxOutputTokens'] = $maxOutputTokens;
+        }
         $payload = [
             'contents' => $contents,
-            'generationConfig' => [
-                'thinkingConfig' => ['thinkingLevel' => $thinkingLevel],
-            ],
+            'generationConfig' => $genConfig,
         ];
         $systemPrompt = trim($systemPrompt);
         if ($systemPrompt !== '') {
-            if (mb_strlen($systemPrompt) > 4000) $systemPrompt = mb_substr($systemPrompt, 0, 4000);
+            if (mb_strlen($systemPrompt) > 6000) $systemPrompt = mb_substr($systemPrompt, 0, 6000);
             $payload['system_instruction'] = ['parts' => [['text' => $systemPrompt]]];
         }
         return $payload;
     }
 
-    public static function generate(string $message, array $history, string $systemPrompt): array {
-        $payload = self::buildPayload($message, $history, $systemPrompt);
+    public static function generate(string $message, array $history, string $systemPrompt, array $options = []): array {
+        $payload = self::buildPayload($message, $history, $systemPrompt, $options);
+        $doneMeta = is_array($options['done_meta'] ?? null) ? $options['done_meta'] : [];
 
         if (envValue('GEMINI_TRANSPORT') === 'mock') {
             $turns = count($payload['contents']);
-            return [
+            return array_merge($doneMeta, [
                 'text' => "[Mock Hisubot] Đã nhận tin nhắn (ngữ cảnh {$turns} lượt): " . $message,
                 'model' => 'mock-gemini',
-            ];
+            ]);
         }
 
         $apiKey = envValue('GEMINI_API_KEY');
@@ -84,7 +96,7 @@ final class GeminiProxyService {
         foreach ($models as $model) {
             $res = self::callGenerate($apiKey, $model, $payload);
             if ($res['ok']) {
-                return ['text' => $res['text'], 'model' => $model];
+                return array_merge($doneMeta, ['text' => $res['text'], 'model' => $model]);
             }
             $lastError = $res['error'];
             $lastCode = $res['http_code'];
@@ -97,8 +109,9 @@ final class GeminiProxyService {
         throw new RuntimeException($lastError, $lastCode === 429 ? 429 : 502);
     }
 
-    public static function stream(string $message, array $history, string $systemPrompt): void {
-        $payload = self::buildPayload($message, $history, $systemPrompt);
+    public static function stream(string $message, array $history, string $systemPrompt, array $options = []): void {
+        $payload = self::buildPayload($message, $history, $systemPrompt, $options);
+        $doneMeta = is_array($options['done_meta'] ?? null) ? $options['done_meta'] : [];
 
         // Disable PHP output buffering & flush padded SSE comment immediately so Apache/XAMPP sends HTTP 200 headers & chunks right away
         @ini_set('output_buffering', '0');
@@ -121,7 +134,7 @@ final class GeminiProxyService {
             $turns = count($payload['contents']);
             $emit(['text' => "[Mock Hisubot] (ngữ cảnh {$turns} lượt) "]);
             $emit(['text' => 'Xin chào! Bạn hỏi: ' . $message]);
-            $emit(['done' => true, 'model' => 'mock-gemini']);
+            $emit(array_merge($doneMeta, ['done' => true, 'model' => 'mock-gemini']));
             return;
         }
 
@@ -137,7 +150,7 @@ final class GeminiProxyService {
         foreach ($models as $model) {
             $streamed = self::callStream($apiKey, $model, $payload, $emit);
             if ($streamed['ok']) {
-                $emit(['done' => true, 'model' => $model]);
+                $emit(array_merge($doneMeta, ['done' => true, 'model' => $model]));
                 return;
             }
             $lastError = $streamed['error'];

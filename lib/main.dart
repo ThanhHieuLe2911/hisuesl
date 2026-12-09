@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'package:hisuesl/core/models/cefr_level.dart';
+import 'package:hisuesl/core/theme/app_theme.dart';
 import 'package:hisuesl/features/auth/screens/login_screen.dart';
 import 'package:hisuesl/features/auth/screens/onboarding_screen.dart';
 import 'package:hisuesl/features/home/screens/home_screen.dart';
@@ -90,7 +91,7 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'HisuESL',
-      theme: ThemeData(primarySwatch: Colors.blue, useMaterial3: true),
+      theme: AppTheme.light,
       home: home,
     );
   }

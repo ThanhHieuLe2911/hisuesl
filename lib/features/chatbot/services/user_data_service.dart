@@ -4,14 +4,20 @@ import 'package:flutter/foundation.dart';
 import '../../../core/models/cefr_level.dart';
 
 class UserDataService {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  UserDataService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+  })  : _db = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance;
+
+  final FirebaseFirestore _db;
+  final FirebaseAuth _auth;
 
   String get _uid {
-    final auth = FirebaseAuth.instance;
-    if (auth.currentUser == null) {
+    if (_auth.currentUser == null) {
       throw Exception('User chưa đăng nhập');
     }
-    return auth.currentUser!.uid;
+    return _auth.currentUser!.uid;
   }
 
   DocumentReference get _userDoc => _db.collection('users').doc(_uid);

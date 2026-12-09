@@ -1,25 +1,74 @@
-
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:hisuesl/main.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:hisuesl/core/constants/app_colors.dart';
+import 'package:hisuesl/core/models/cefr_level.dart';
+import 'package:hisuesl/core/theme/app_theme.dart';
+import 'package:hisuesl/features/auth/screens/login_screen.dart';
+import 'package:hisuesl/features/auth/screens/onboarding_screen.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('AppTheme.light exposes HisuESL colors and crisp white dialogs',
+      (tester) async {
+    final theme = AppTheme.light;
+    expect(theme.useMaterial3, isTrue);
+    expect(theme.colorScheme.primary, AppColors.primary);
+    expect(theme.dialogTheme.backgroundColor, Colors.white);
+    expect(theme.dialogTheme.surfaceTintColor, Colors.transparent);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets('LoginScreen renders core auth controls under AppTheme.light',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 880);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const LoginScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Đăng nhập'), findsOneWidget);
+    expect(find.text('Chào mừng trở lại!'), findsOneWidget);
+    expect(find.text('Quên mật khẩu?'), findsOneWidget);
+    expect(find.text('Đăng ký ngay'), findsOneWidget);
+  });
+
+  testWidgets('OnboardingScreen renders all 4 CEFR levels with descriptions',
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 920);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const OnboardingScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Chọn trình độ'), findsOneWidget);
+
+    for (final code in CefrLevel.codes) {
+      final labelFinder = find.text(CefrLevel.labels[code]!);
+      await tester.scrollUntilVisible(labelFinder, 160);
+      expect(find.text(code), findsOneWidget);
+      expect(labelFinder, findsOneWidget);
+    }
+
+    await tester.tap(find.text('Trung cấp (B1)'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsOneWidget);
   });
 }

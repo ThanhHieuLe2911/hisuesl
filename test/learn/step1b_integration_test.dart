@@ -13,10 +13,12 @@ void main() {
   late HttpServer server;
   String? capturedAuthHeader;
   Map<String, dynamic>? capturedChatBody;
+  Map<String, dynamic>? capturedSyncBody;
 
   setUp(() async {
     capturedAuthHeader = null;
     capturedChatBody = null;
+    capturedSyncBody = null;
     ApiService.tokenProviderOverride = () async => 'mock-firebase-id-token';
 
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -68,6 +70,10 @@ void main() {
           'max_streak': 5,
           'mistakes': [],
         }));
+      } else if (request.uri.path.endsWith('/api/users/sync')) {
+        capturedSyncBody = body;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode({'synced': true}));
       } else if (request.uri.path.endsWith('/api/chat')) {
         capturedChatBody = body;
         request.response.headers.set(HttpHeaders.contentTypeHeader, 'text/event-stream; charset=utf-8');
@@ -114,18 +120,21 @@ void main() {
   test('QuizService checkAnswer and server-authoritative finishQuiz sync leaderboard', () async {
     final db = FakeFirebaseFirestore();
     final auth = MockFirebaseAuth(mockUser: MockUser(uid: 'u1'), signedIn: true);
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
     await db.collection('users').doc('u1').set({
       'uid': 'u1',
       'email': 'u1@example.com',
       'name': 'Học viên A',
       'points': 50,
       'totalPoints': 50,
-      'dayStreak': 0,
+      'dayStreak': 1,
+      'lastLearnDate': yesterday,
       'hearts': 5,
       'level': 'A1',
     });
 
-    final quizService = QuizService(firestore: db, auth: auth);
+    final quizService =
+        QuizService(firestore: db, auth: auth, syncBackend: true);
     final check = await quizService.checkAnswer('q1_A1_01', 'Xin chào');
     expect(capturedAuthHeader, 'Bearer mock-firebase-id-token');
     expect(check.isCorrect, isTrue);
@@ -154,8 +163,14 @@ void main() {
     // Public leaderboard synced without private email field
     final lbDoc = (await db.collection('leaderboard').doc('u1').get()).data()!;
     expect(lbDoc['totalPoints'], 190);
+    expect(lbDoc['dayStreak'], 2);
     expect(lbDoc['name'], 'Học viên A');
     expect(lbDoc.containsKey('email'), isFalse);
+
+    // Backend MySQL profile synced immediately with updated day_streak = 2
+    expect(capturedSyncBody, isNotNull);
+    expect(capturedSyncBody!['day_streak'], 2);
+    expect(capturedSyncBody!['total_points'], 190);
   });
 
   test('ApiService.postSseStream parses SSE chunks and sends Bearer + multi-turn history', () async {

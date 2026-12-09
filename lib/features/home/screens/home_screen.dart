@@ -13,6 +13,9 @@ import 'package:hisuesl/features/learn/screens/learn_screen.dart';
 import 'package:hisuesl/features/home/screens/profile_screen.dart';
 import 'package:hisuesl/features/learn/models/topic_model.dart';
 import 'package:hisuesl/features/learn/services/level_progression_service.dart';
+import 'package:hisuesl/features/srs/models/srs_item.dart';
+import 'package:hisuesl/features/srs/screens/srs_review_screen.dart';
+import 'package:hisuesl/features/srs/services/srs_service.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import '../../learn/widgets/level_topics_view.dart';
 import 'package:hisuesl/features/learn/screens/quiz_screen.dart';
@@ -110,7 +113,9 @@ class PathView extends StatefulWidget {
 
 class _PathViewState extends State<PathView> {
   final LevelProgressionService _progressionService = LevelProgressionService();
+  final SrsService _srsService = SrsService();
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _userStream;
+  SrsSummary? _srsSummary;
   bool _openingChest = false;
 
   @override
@@ -122,6 +127,19 @@ class _PathViewState extends State<PathView> {
           .collection('users')
           .doc(user.uid)
           .snapshots();
+      _loadSrsSummary();
+    }
+  }
+
+  Future<void> _loadSrsSummary() async {
+    try {
+      final res = await _srsService.fetchQueue(limit: 1);
+      if (mounted) {
+        setState(() => _srsSummary = res.summary);
+      }
+      await _srsService.syncSrsReminderNotification(res.summary);
+    } catch (_) {
+      // Keep PathView smooth if backend is transiently unreachable
     }
   }
 
@@ -198,6 +216,8 @@ class _PathViewState extends State<PathView> {
                   ],
                 ),
               ),
+              if (_srsSummary != null && _srsSummary!.totalMistakes > 0)
+                _buildSrsReviewCard(context, _srsSummary!, hearts),
               Expanded(
                 child: LevelTopicsView(
                   withVocabulary: false,
@@ -252,6 +272,105 @@ class _PathViewState extends State<PathView> {
     );
   }
 
+  Widget _buildSrsReviewCard(
+      BuildContext context, SrsSummary summary, int hearts) {
+    final bool hasDue = summary.dueCount > 0;
+    final Color accent = hasDue ? Colors.indigo : Colors.teal;
+    final Color bg = hasDue ? Colors.indigo.shade50 : Colors.teal.shade50;
+    final Color border =
+        hasDue ? Colors.indigo.shade200 : Colors.teal.shade200;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: border, width: 1.5),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child:
+                  Icon(Icons.psychology_alt_rounded, color: accent, size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Ôn lại câu sai',
+                    style: GoogleFonts.dongle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: accent,
+                      height: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hasDue
+                        ? (hearts < 5
+                            ? '${summary.dueCount} câu cần ôn • Hồi +1 tim ♥'
+                            : '${summary.dueCount} câu cần ôn • Không mất tim')
+                        : '${summary.totalMistakes} câu • Đã xong hôm nay',
+                    style: GoogleFonts.dongle(
+                      fontSize: 19,
+                      color: Colors.grey.shade700,
+                      height: 1.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: accent,
+                elevation: 0,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () {
+                Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SrsReviewScreen(
+                      includeUpcoming: !hasDue,
+                      forHeartRecovery: hearts < 5,
+                    ),
+                  ),
+                ).then((_) => _loadSrsSummary());
+              },
+              child: Text(
+                hasDue ? 'ÔN NGAY' : 'ÔN SỚM',
+                style: GoogleFonts.dongle(
+                  fontSize: 22,
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // --- WIDGET UNIT ĐẸP HƠN ---
   Widget _buildUnitNodeEnhanced(BuildContext context, TopicModel topic,
       bool isUnlocked, bool isCompleted) {
@@ -274,10 +393,12 @@ class _PathViewState extends State<PathView> {
               }
               if (isUnlocked) {
                 Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => QuizScreen(
-                            unitId: topic.id, level: topic.cefrLevel!)));
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        QuizScreen(unitId: topic.id, level: topic.cefrLevel!),
+                  ),
+                ).then((_) => _loadSrsSummary());
               } else {
                 _showLockedDialog(context, topic.title);
               }

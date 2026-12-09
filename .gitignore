@@ -35,6 +35,11 @@ credentials.json
 secrets.json
 service-account.json
 
+# Database dumps (keep empty table schemas in backend/sql/)
+*.sql
+!backend/sql/*.sql
+
+
 # Cursor
 .cursor/mcp.json
 .cursor/rules/

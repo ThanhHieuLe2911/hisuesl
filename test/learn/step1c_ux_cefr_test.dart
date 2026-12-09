@@ -86,7 +86,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Thiếu 170 điểm để đổi tim'), findsOneWidget);
-      expect(find.textContaining('Ôn Flashcard/Hisubot miễn phí'), findsOneWidget);
+      expect(find.text('ÔN CÂU SAI NHẬN +1 TIM MIỄN PHÍ'), findsOneWidget);
       expect(find.text('Thiếu 170 điểm'), findsOneWidget);
     });
 

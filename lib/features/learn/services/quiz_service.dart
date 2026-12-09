@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/models/cefr_level.dart';
+import '../../auth/services/auth_service.dart';
 import '../models/unit_progress.dart';
 import 'api_service.dart';
 
@@ -41,11 +42,24 @@ class QuizSubmitResult {
 }
 
 class QuizService {
-  QuizService({FirebaseFirestore? firestore, FirebaseAuth? auth})
-      : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+  QuizService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    bool? syncBackend,
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance,
+        _syncBackend = syncBackend ?? (firestore == null);
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final bool _syncBackend;
+
+  Future<void> _syncProfileToBackend() async {
+    if (!_syncBackend) return;
+    try {
+      await AuthService(auth: _auth, firestore: _firestore)
+          .syncCurrentUserToBackend();
+    } catch (_) {}
+  }
 
   /// Checks a single question answer against the PHP backend (`POST /api/quiz/check`)
   /// so `correct_answer` never needs to be exposed in `GET /api/questions`.
@@ -203,7 +217,7 @@ class QuizService {
     final docRef = _firestore.collection('users').doc(user.uid);
 
     try {
-      return await _firestore.runTransaction((transaction) async {
+      final result = await _firestore.runTransaction((transaction) async {
         final snapshot = await transaction.get(docRef);
         if (!snapshot.exists) return "Lỗi dữ liệu";
 
@@ -239,6 +253,10 @@ class QuizService {
 
         return "success";
       });
+      if (result == "success") {
+        await _syncProfileToBackend();
+      }
+      return result;
     } catch (e) {
       return "Giao dịch thất bại: $e";
     }
@@ -405,6 +423,8 @@ class QuizService {
       }
       transaction.set(leaderboardRef, lbPayload, SetOptions(merge: true));
     });
+
+    await _syncProfileToBackend();
 
     return QuizSubmitResult(
       correctCount: finalCorrect,

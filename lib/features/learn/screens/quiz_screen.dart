@@ -10,26 +10,57 @@ import '../../../core/constants/app_colors.dart';
 import '../models/question_model.dart';
 import '../services/question_service.dart';
 import '../services/quiz_service.dart';
+import '../services/topic_service.dart';
 import '../../home/widgets/heart_shop_sheet.dart';
+import '../../speaking/models/speaking_models.dart';
+import '../../speaking/services/pronunciation_evaluator.dart';
+import '../../speaking/services/speech_service.dart';
+import '../../speaking/widgets/speaking_practice_card.dart';
 import '../../../core/services/sound_service.dart';
 import '../../../widgets/ipa_text.dart';
+
+class _QuizStep {
+  final QuestionModel? question;
+  final SpeakingChallenge? speaking;
+
+  const _QuizStep.question(this.question) : speaking = null;
+  const _QuizStep.speaking(this.speaking) : question = null;
+
+  bool get isSpeaking => speaking != null;
+}
 
 class QuizScreen extends StatefulWidget {
   final int unitId;
   final String level;
-  const QuizScreen({super.key, required this.unitId, required this.level});
+  final QuizService? quizService;
+  final QuestionService? questionService;
+  final TopicService? topicService;
+  final SpeechRecognizerAdapter? speechRecognizer;
+
+  const QuizScreen({
+    super.key,
+    required this.unitId,
+    required this.level,
+    this.quizService,
+    this.questionService,
+    this.topicService,
+    this.speechRecognizer,
+  });
 
   @override
   State<QuizScreen> createState() => _QuizScreenState();
 }
 
 class _QuizScreenState extends State<QuizScreen> {
-  final QuizService _quizService = QuizService();
-  final QuestionService _questionService = QuestionService();
+  late final QuizService _quizService = widget.quizService ?? QuizService();
+  late final QuestionService _questionService =
+      widget.questionService ?? QuestionService();
+  late final TopicService _topicService = widget.topicService ?? TopicService();
   final FlutterTts _flutterTts = FlutterTts();
   final SoundService _soundService = SoundService();
 
   List<QuestionModel> _questions = [];
+  List<_QuizStep> _steps = [];
   bool _isLoading = true;
   bool _outOfHeartsOnEntry = false;
   String? _loadError;
@@ -38,6 +69,10 @@ class _QuizScreenState extends State<QuizScreen> {
   int _hearts = 0;
   int _score = 0;
   int _correctCount = 0;
+  int _speakingTotalCount = 0;
+  int _speakingPassedCount = 0;
+  int _speakingSkippedCount = 0;
+  bool _speakingPassedForStep = false;
   bool _savingResult = false;
   bool _checkingAnswer = false;
   bool _forfeitRecorded = false;
@@ -72,11 +107,45 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   void _initTts() async {
-    await _flutterTts.setLanguage("en-US");
-    await _flutterTts.setSpeechRate(0.5);
+    try {
+      await _flutterTts.setLanguage("en-US");
+      await _flutterTts.setSpeechRate(0.5);
+    } catch (_) {}
   }
 
-  void _speak(String text) => _flutterTts.speak(text);
+  void _speak(String text) {
+    try {
+      _flutterTts.setSpeechRate(0.5);
+      _flutterTts.speak(text);
+    } catch (_) {}
+  }
+
+  Future<void> _speakWithRate(String text, {bool slow = false}) async {
+    try {
+      await _flutterTts.stop();
+      await _flutterTts.setLanguage("en-US");
+      await _flutterTts.setSpeechRate(slow ? 0.34 : 0.48);
+      await _flutterTts.speak(text);
+    } catch (_) {}
+  }
+
+  List<_QuizStep> _buildInterleavedSteps(
+    List<QuestionModel> questions,
+    List<SpeakingChallenge> speakingChallenges,
+  ) {
+    final steps = questions.map(_QuizStep.question).toList();
+    if (speakingChallenges.isEmpty || steps.isEmpty) return steps;
+
+    if (speakingChallenges.length >= 2 && steps.length >= 6) {
+      steps.insert(3, _QuizStep.speaking(speakingChallenges[0]));
+      final secondPos = (steps.length - 2).clamp(5, steps.length);
+      steps.insert(secondPos, _QuizStep.speaking(speakingChallenges[1]));
+    } else {
+      final midPos = (steps.length ~/ 2).clamp(1, steps.length);
+      steps.insert(midPos, _QuizStep.speaking(speakingChallenges[0]));
+    }
+    return steps;
+  }
 
   Future<void> _loadQuizData() async {
     if (!mounted) return;
@@ -99,20 +168,41 @@ class _QuizScreenState extends State<QuizScreen> {
       }
       final questions = await _questionService.getQuestionsByUnit(widget.unitId,
           level: widget.level);
+      List<SpeakingChallenge> speakingChallenges = const [];
+      try {
+        final vocabs = await _topicService.getVocabulariesByUnit(
+          widget.unitId,
+          level: widget.level,
+        );
+        speakingChallenges = PronunciationEvaluator.buildChallengesFromVocab(
+          vocabs,
+          maxCount: 2,
+        );
+      } catch (_) {
+        speakingChallenges = const [];
+      }
       if (!mounted) return;
       questions.shuffle();
+      final selectedQuestions = questions.take(10).toList();
+      final steps = _buildInterleavedSteps(selectedQuestions, speakingChallenges);
+      final speakingCount = steps.where((s) => s.isSpeaking).length;
       setState(() {
-        _questions = questions.take(10).toList();
+        _questions = selectedQuestions;
+        _steps = steps;
         _currentQuestionIndex = 0;
         _submittedAnswers.clear();
         _wrongAnswers = [];
         _score = 0;
         _correctCount = 0;
+        _speakingTotalCount = speakingCount;
+        _speakingPassedCount = 0;
+        _speakingSkippedCount = 0;
+        _speakingPassedForStep = false;
         _streak = 0;
         _maxStreak = 0;
         _isLoading = false;
       });
-      if (_questions.isNotEmpty) _setupCurrentQuestion();
+      if (_steps.isNotEmpty) _setupCurrentQuestion();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -140,13 +230,17 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   void _setupCurrentQuestion() {
-    if (_questions.isEmpty) return;
+    if (_steps.isEmpty) return;
 
-    final q = _questions[_currentQuestionIndex];
+    final step = _steps[_currentQuestionIndex];
     _isChecked = false;
+    _speakingPassedForStep = false;
     _selectedAnswer = null;
     _pendingStreakMilestone = null;
     _typeController.clear();
+
+    final q = step.question;
+    if (q == null) return;
 
     if (q.type == QuestionType.arrange) {
       _arrangeSelectedWords = [];
@@ -157,9 +251,30 @@ class _QuizScreenState extends State<QuizScreen> {
     }
   }
 
+  Future<void> _onSpeakingEvaluated(PronunciationEvaluation eval) async {
+    if (!eval.passed || _speakingPassedForStep) return;
+    setState(() {
+      _speakingPassedForStep = true;
+      _speakingPassedCount++;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('isSoundEnabled') ?? true) {
+        _soundService.playCorrect();
+      }
+    } catch (_) {}
+  }
+
+  void _skipSpeakingStep() {
+    _speakingSkippedCount++;
+    _moveToNextQuestion();
+  }
+
   // --- CHẤM ĐÁP ÁN QUA SERVER (POST /api/quiz/check) ---
   Future<void> _checkAnswer() async {
     if (_checkingAnswer || _isChecked) return;
+    final currentQ = _steps[_currentQuestionIndex].question;
+    if (currentQ == null) return;
     if (_selectedAnswer == null &&
         _typeController.text.trim().isEmpty &&
         _arrangeSelectedWords.isEmpty) return;
@@ -170,7 +285,6 @@ class _QuizScreenState extends State<QuizScreen> {
     }
 
     setState(() => _checkingAnswer = true);
-    final currentQ = _questions[_currentQuestionIndex];
 
     dynamic rawAnswer;
     String userAnswerText;
@@ -292,7 +406,7 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   void _moveToNextQuestion() {
-    if (_currentQuestionIndex < _questions.length - 1) {
+    if (_currentQuestionIndex < _steps.length - 1) {
       setState(() {
         _currentQuestionIndex++;
       });
@@ -494,9 +608,10 @@ class _QuizScreenState extends State<QuizScreen> {
                     blurRadius: 20,
                     offset: const Offset(0, 10))
               ]),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -542,6 +657,7 @@ class _QuizScreenState extends State<QuizScreen> {
               )
             ],
           ),
+        ),
         ),
       ),
     );
@@ -718,9 +834,10 @@ class _QuizScreenState extends State<QuizScreen> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(32),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               const Icon(Icons.warning_amber_rounded,
                   size: 60, color: Colors.orange),
               const SizedBox(height: 16),
@@ -767,6 +884,7 @@ class _QuizScreenState extends State<QuizScreen> {
               )
             ],
           ),
+        ),
         ),
       ),
     );
@@ -843,9 +961,10 @@ class _QuizScreenState extends State<QuizScreen> {
                     blurRadius: 20,
                     offset: const Offset(0, 10))
               ]),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               const Icon(Icons.emoji_events_rounded,
                   size: 80, color: Colors.amber),
               const SizedBox(height: 10),
@@ -862,13 +981,70 @@ class _QuizScreenState extends State<QuizScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _buildResultStat("Đúng",
-                      "$_correctCount/${_questions.length}", Colors.blue),
-                  _buildResultStat("Điểm", "+$_score", Colors.green),
-                  _buildResultStat("Streak", "$_maxStreak", Colors.orange),
+                  Expanded(
+                    child: _buildResultStat("Đúng",
+                        "$_correctCount/${_questions.length}", Colors.blue),
+                  ),
+                  Expanded(
+                    child: _buildResultStat("Điểm", "+$_score", Colors.green),
+                  ),
+                  Expanded(
+                    child:
+                        _buildResultStat("Streak", "$_maxStreak", Colors.orange),
+                  ),
                 ],
               ),
-              const SizedBox(height: 30),
+              if (_speakingTotalCount > 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _speakingPassedCount > 0
+                        ? Colors.teal.shade50
+                        : Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _speakingPassedCount > 0
+                          ? Colors.teal.shade200
+                          : Colors.grey.shade300,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _speakingPassedCount > 0
+                            ? Icons.mic_rounded
+                            : Icons.volume_off_rounded,
+                        size: 18,
+                        color: _speakingPassedCount > 0
+                            ? Colors.teal.shade700
+                            : Colors.grey.shade600,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          _speakingPassedCount > 0
+                              ? 'Luyện nói đạt: $_speakingPassedCount/$_speakingTotalCount câu'
+                              : (_speakingSkippedCount > 0
+                                  ? 'Đã bỏ qua phần nói hôm nay'
+                                  : 'Chưa hoàn thành phần nói'),
+                          style: GoogleFonts.dongle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: _speakingPassedCount > 0
+                                ? Colors.teal.shade800
+                                : Colors.grey.shade700,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
               if (_wrongAnswers.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -911,22 +1087,28 @@ class _QuizScreenState extends State<QuizScreen> {
             ],
           ),
         ),
+        ),
       ),
     );
   }
 
   Widget _buildResultStat(String label, String value, Color color) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value,
-            style: GoogleFonts.dongle(
-                fontSize: 48,
-                fontWeight: FontWeight.bold,
-                color: color,
-                height: 1.0)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value,
+              maxLines: 1,
+              style: GoogleFonts.dongle(
+                  fontSize: 44,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                  height: 1.0)),
+        ),
         Text(label,
             style: GoogleFonts.dongle(
-                fontSize: 24, color: Colors.grey, height: 1.0)),
+                fontSize: 23, color: Colors.grey, height: 1.0)),
       ],
     );
   }
@@ -944,7 +1126,7 @@ class _QuizScreenState extends State<QuizScreen> {
         ),
       );
     }
-    if (_loadError != null || _questions.isEmpty) {
+    if (_loadError != null || _steps.isEmpty) {
       return Scaffold(
         appBar: AppBar(leading: const BackButton()),
         body: Center(
@@ -955,7 +1137,9 @@ class _QuizScreenState extends State<QuizScreen> {
       );
     }
 
-    final currentQ = _questions[_currentQuestionIndex];
+    final currentStep = _steps[_currentQuestionIndex];
+    final currentQ = currentStep.question;
+    final currentSpeaking = currentStep.speaking;
 
     return PopScope(
       canPop: false,
@@ -976,9 +1160,11 @@ class _QuizScreenState extends State<QuizScreen> {
           children: [
             Expanded(
               child: LinearPercentIndicator(
+                padding: EdgeInsets.zero,
                 lineHeight: 12.0,
-                percent: (_currentQuestionIndex + 1) / _questions.length,
-                progressColor: AppColors.primary,
+                percent: (_currentQuestionIndex + 1) / _steps.length,
+                progressColor:
+                    currentStep.isSpeaking ? Colors.teal : AppColors.primary,
                 backgroundColor: Colors.grey.shade200,
                 barRadius: const Radius.circular(10),
                 animation: true,
@@ -1005,39 +1191,56 @@ class _QuizScreenState extends State<QuizScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text("Câu ${_currentQuestionIndex + 1}",
+                  Text(
+                      currentStep.isSpeaking
+                          ? "Luyện nói • Bước ${_currentQuestionIndex + 1}/${_steps.length}"
+                          : "Câu ${_currentQuestionIndex + 1}/${_steps.length}",
                       style:
                           GoogleFonts.dongle(fontSize: 24, color: Colors.grey)),
-                  if (currentQ.type == QuestionType.listening)
-                    GestureDetector(
-                      onTap: () => _speak(currentQ.questionText),
-                      child: Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(16)),
-                        child: const Icon(Icons.volume_up_rounded,
-                            color: Colors.white, size: 50),
-                      ),
-                    )
-                  else
-                    IpaText.rich(
-                      currentQ.questionText,
-                      baseStyle: GoogleFonts.dongle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        height: 1.1,
-                        color: Colors.black87,
-                      ),
+                  if (currentSpeaking != null) ...[
+                    const SizedBox(height: 6),
+                    SpeakingPracticeCard(
+                      key: ValueKey(currentSpeaking.id),
+                      challenge: currentSpeaking,
+                      recognizer: widget.speechRecognizer,
+                      onSpeakSample: _speakWithRate,
+                      onEvaluated: _onSpeakingEvaluated,
+                      onSkip: _skipSpeakingStep,
+                      showSkipButton: true,
+                      showNoHeartLossBadge: true,
                     ),
-                  const SizedBox(height: 30),
-                  if (currentQ.type == QuestionType.multipleChoice ||
-                      currentQ.type == QuestionType.listening)
-                    _buildMultipleChoiceArea(currentQ)
-                  else if (currentQ.type == QuestionType.arrange)
-                    _buildArrangeArea()
-                  else if (currentQ.type == QuestionType.typing)
-                    _buildTypingArea()
+                  ] else if (currentQ != null) ...[
+                    if (currentQ.type == QuestionType.listening)
+                      GestureDetector(
+                        onTap: () => _speak(currentQ.questionText),
+                        child: Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(16)),
+                          child: const Icon(Icons.volume_up_rounded,
+                              color: Colors.white, size: 50),
+                        ),
+                      )
+                    else
+                      IpaText.rich(
+                        currentQ.questionText,
+                        baseStyle: GoogleFonts.dongle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                          height: 1.1,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    const SizedBox(height: 30),
+                    if (currentQ.type == QuestionType.multipleChoice ||
+                        currentQ.type == QuestionType.listening)
+                      _buildMultipleChoiceArea(currentQ)
+                    else if (currentQ.type == QuestionType.arrange)
+                      _buildArrangeArea()
+                    else if (currentQ.type == QuestionType.typing)
+                      _buildTypingArea(),
+                  ],
                 ],
               ),
             ),
@@ -1047,28 +1250,58 @@ class _QuizScreenState extends State<QuizScreen> {
             child: SizedBox(
               height: 56,
               width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  disabledBackgroundColor: Colors.grey.shade300,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  elevation: _canSubmit() ? 4 : 0,
-                ),
-                onPressed: (_canSubmit() && !_checkingAnswer) ? _checkAnswer : null,
-                child: _checkingAnswer
-                    ? const SizedBox(
-                        height: 24,
-                        width: 24,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2.5),
-                      )
-                    : Text("KIỂM TRA",
-                        style: GoogleFonts.dongle(
-                            fontSize: 30,
-                            color: _canSubmit() ? Colors.white : Colors.grey,
-                            fontWeight: FontWeight.bold)),
-              ),
+              child: currentStep.isSpeaking
+                  ? ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        disabledBackgroundColor: Colors.grey.shade200,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
+                        elevation: _speakingPassedForStep ? 4 : 0,
+                      ),
+                      onPressed:
+                          _speakingPassedForStep ? _moveToNextQuestion : null,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _speakingPassedForStep
+                              ? "TIẾP TỤC"
+                              : "ĐỌC ĐẠT ≥75% ĐỂ TIẾP TỤC",
+                          maxLines: 1,
+                          style: GoogleFonts.dongle(
+                            fontSize: _speakingPassedForStep ? 30 : 25,
+                            color: _speakingPassedForStep
+                                ? Colors.white
+                                : Colors.grey.shade500,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        disabledBackgroundColor: Colors.grey.shade300,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
+                        elevation: _canSubmit() ? 4 : 0,
+                      ),
+                      onPressed:
+                          (_canSubmit() && !_checkingAnswer) ? _checkAnswer : null,
+                      child: _checkingAnswer
+                          ? const SizedBox(
+                              height: 24,
+                              width: 24,
+                              child: CircularProgressIndicator(
+                                  color: Colors.white, strokeWidth: 2.5),
+                            )
+                          : Text("KIỂM TRA",
+                              style: GoogleFonts.dongle(
+                                  fontSize: 30,
+                                  color:
+                                      _canSubmit() ? Colors.white : Colors.grey,
+                                  fontWeight: FontWeight.bold)),
+                    ),
             ),
           )
         ],
@@ -1078,8 +1311,9 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   bool _canSubmit() {
-    if (_isChecked) return false;
-    final q = _questions[_currentQuestionIndex];
+    if (_isChecked || _steps.isEmpty) return false;
+    final q = _steps[_currentQuestionIndex].question;
+    if (q == null) return false;
     if (q.type == QuestionType.arrange) return _arrangeSelectedWords.isNotEmpty;
     if (q.type == QuestionType.typing) return _typeController.text.isNotEmpty;
     return _selectedAnswer != null;

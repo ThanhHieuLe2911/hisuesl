@@ -30,16 +30,17 @@ class ConversationListDrawer extends StatelessWidget {
             // Header
             Container(
               width: double.infinity,
-              padding: EdgeInsets.fromLTRB(20, 60, 20, 20),
+              padding: const EdgeInsets.fromLTRB(20, 60, 20, 20),
               decoration: BoxDecoration(
-                color: Colors.blueAccent.withOpacity(0.1),
+                color: Colors.blueAccent.withValues(alpha: 0.1),
                 border: Border(
                   bottom: BorderSide(color: Colors.grey.shade200),
                 ),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.chat_bubble_outline, color: Colors.blueAccent, size: 28),
+                  const Icon(Icons.chat_bubble_outline,
+                      color: Colors.blueAccent, size: 28),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -52,14 +53,18 @@ class ConversationListDrawer extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    onPressed: onCreateNew,
+                    onPressed: () {
+                      Navigator.pop(context);
+                      onCreateNew();
+                    },
                     icon: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
                         color: Colors.blueAccent,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(Icons.add, color: Colors.white, size: 20),
+                      child:
+                          const Icon(Icons.add, color: Colors.white, size: 20),
                     ),
                     tooltip: 'Tạo đoạn chat mới',
                   ),
@@ -74,7 +79,8 @@ class ConversationListDrawer extends StatelessWidget {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.chat_outlined, size: 64, color: Colors.grey.shade300),
+                          Icon(Icons.chat_outlined,
+                              size: 64, color: Colors.grey.shade300),
                           const SizedBox(height: 16),
                           Text(
                             'Chưa có đoạn chat nào',
@@ -152,47 +158,80 @@ class ConversationListDrawer extends StatelessWidget {
   }
 
   void _showRenameDialog(BuildContext context, Conversation conv) {
-    final controller = TextEditingController(text: conv.title);
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'Đổi tên đoạn chat',
-          style: GoogleFonts.dongle(fontSize: 28, fontWeight: FontWeight.bold),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          style: GoogleFonts.dongle(fontSize: 22),
-          decoration: InputDecoration(
-            hintText: 'Nhập tên mới',
-            hintStyle: GoogleFonts.dongle(fontSize: 22, color: Colors.grey),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Hủy', style: GoogleFonts.dongle(fontSize: 20)),
-          ),
-          TextButton(
-            onPressed: () {
-              final newTitle = controller.text.trim();
-              if (newTitle.isNotEmpty) {
-                Navigator.pop(ctx);
-                onRenameConversation(conv.id, newTitle);
-              }
-            },
-            child: Text(
-              'Lưu',
-              style: GoogleFonts.dongle(fontSize: 20, color: Colors.blueAccent),
-            ),
-          ),
-        ],
+      builder: (_) => _RenameConversationDialog(
+        initialTitle: conv.title,
+        onSave: (newTitle) => onRenameConversation(conv.id, newTitle),
       ),
+    );
+  }
+}
+
+class _RenameConversationDialog extends StatefulWidget {
+  final String initialTitle;
+  final void Function(String newTitle) onSave;
+
+  const _RenameConversationDialog({
+    required this.initialTitle,
+    required this.onSave,
+  });
+
+  @override
+  State<_RenameConversationDialog> createState() =>
+      _RenameConversationDialogState();
+}
+
+class _RenameConversationDialogState extends State<_RenameConversationDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialTitle);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        'Đổi tên đoạn chat',
+        style: GoogleFonts.dongle(fontSize: 28, fontWeight: FontWeight.bold),
+      ),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        style: GoogleFonts.dongle(fontSize: 24),
+        decoration: InputDecoration(
+          hintText: 'Nhập tên mới',
+          hintStyle: GoogleFonts.dongle(fontSize: 22, color: Colors.grey),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('Hủy', style: GoogleFonts.dongle(fontSize: 20)),
+        ),
+        TextButton(
+          onPressed: () {
+            final newTitle = _controller.text.trim();
+            if (newTitle.isNotEmpty) {
+              Navigator.pop(context);
+              widget.onSave(newTitle);
+            }
+          },
+          child: Text(
+            'Lưu',
+            style: GoogleFonts.dongle(fontSize: 20, color: Colors.blueAccent),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -214,16 +253,19 @@ class _ConversationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final modeConfig = conversation.modeConfig;
+    final accent = modeConfig.accentColor;
+
     return Material(
-      color: isSelected ? Colors.blueAccent.withOpacity(0.1) : Colors.transparent,
+      color: isSelected ? accent.withValues(alpha: 0.1) : Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             border: Border(
               left: BorderSide(
-                color: isSelected ? Colors.blueAccent : Colors.transparent,
+                color: isSelected ? accent : Colors.transparent,
                 width: 3,
               ),
             ),
@@ -231,9 +273,9 @@ class _ConversationTile extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                Icons.chat_bubble_outline,
+                modeConfig.icon,
                 size: 20,
-                color: isSelected ? Colors.blueAccent : Colors.grey.shade600,
+                color: isSelected ? accent : Colors.grey.shade600,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -244,28 +286,53 @@ class _ConversationTile extends StatelessWidget {
                       conversation.title,
                       style: GoogleFonts.dongle(
                         fontSize: 22,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                        color: isSelected ? Colors.blueAccent : Colors.black87,
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.normal,
+                        color: isSelected ? accent : Colors.black87,
+                        height: 1.0,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
-                      _formatDate(conversation.updatedAt),
-                      style: GoogleFonts.dongle(
-                        fontSize: 16,
-                        color: Colors.grey.shade500,
-                      ),
+                    const SizedBox(height: 3),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            modeConfig.drawerBadge,
+                            style: GoogleFonts.dongle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: accent,
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          _formatDate(conversation.updatedAt),
+                          style: GoogleFonts.dongle(
+                            fontSize: 16,
+                            color: Colors.grey.shade500,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
               PopupMenuButton<String>(
-                icon: Icon(
-                  Icons.more_vert,
-                  size: 20,
-                  color: Colors.grey.shade500,
-                ),
+                icon: Icon(Icons.more_vert,
+                    size: 18, color: Colors.grey.shade600),
                 onSelected: (value) {
                   if (value == 'rename') {
                     onRename();
@@ -280,7 +347,8 @@ class _ConversationTile extends StatelessWidget {
                       children: [
                         const Icon(Icons.edit_outlined, size: 18),
                         const SizedBox(width: 8),
-                        Text('Đổi tên', style: GoogleFonts.dongle(fontSize: 18)),
+                        Text('Đổi tên',
+                            style: GoogleFonts.dongle(fontSize: 18)),
                       ],
                     ),
                   ),
@@ -288,12 +356,12 @@ class _ConversationTile extends StatelessWidget {
                     value: 'delete',
                     child: Row(
                       children: [
-                        const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                        const Icon(Icons.delete_outline,
+                            size: 18, color: Colors.red),
                         const SizedBox(width: 8),
-                        Text(
-                          'Xóa',
-                          style: GoogleFonts.dongle(fontSize: 18, color: Colors.red),
-                        ),
+                        Text('Xóa',
+                            style: GoogleFonts.dongle(
+                                fontSize: 18, color: Colors.red)),
                       ],
                     ),
                   ),
@@ -310,12 +378,10 @@ class _ConversationTile extends StatelessWidget {
     final now = DateTime.now();
     final diff = now.difference(date);
 
-    if (diff.inMinutes < 1) {
-      return 'Vừa xong';
-    } else if (diff.inHours < 1) {
-      return '${diff.inMinutes} phút trước';
-    } else if (diff.inDays < 1) {
-      return '${diff.inHours} giờ trước';
+    if (diff.inDays == 0) {
+      return 'Hôm nay ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    } else if (diff.inDays == 1) {
+      return 'Hôm qua';
     } else if (diff.inDays < 7) {
       return '${diff.inDays} ngày trước';
     } else {

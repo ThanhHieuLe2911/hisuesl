@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:hisuesl/features/auth/services/auth_service.dart';
 
 // Model đơn giản cho Thành tựu
 class Achievement {
@@ -22,12 +23,17 @@ class Achievement {
 }
 
 class AchievementService {
-  AchievementService({FirebaseFirestore? firestore, FirebaseAuth? auth})
-      : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+  AchievementService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    bool? syncBackend,
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance,
+        _syncBackend = syncBackend ?? (firestore == null);
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final bool _syncBackend;
 
   // --- DANH SÁCH THÀNH TỰU (Cấu hình tại đây) ---
   final List<Achievement> allAchievements = [
@@ -171,6 +177,13 @@ class AchievementService {
         SetOptions(merge: true),
       );
     });
+
+    if (unlockedNames.isNotEmpty && _syncBackend) {
+      try {
+        await AuthService(auth: _auth, firestore: _firestore)
+            .syncCurrentUserToBackend();
+      } catch (_) {}
+    }
 
     return unlockedNames;
   }

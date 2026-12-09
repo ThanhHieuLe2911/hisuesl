@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../services/FirebaseAuthService.php';
 require_once __DIR__ . '/../services/ContentRules.php';
+require_once __DIR__ . '/../services/SrsService.php';
 
 $action = $route[2] ?? '';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -90,22 +91,11 @@ try {
         }
         $limit = max(1, min(50, (int) ($_GET['limit'] ?? 20)));
         $dueOnly = isset($_GET['due_only']) && $_GET['due_only'] === '1';
-        $sql = 'SELECT m.question_id, m.unit_id, m.cefr_level, m.wrong_count, m.correct_streak,
-                       m.interval_days, m.next_review_at, m.last_wrong_at,
-                       q.type, q.question_text, q.options, t.title AS unit_title
-                FROM user_mistakes m
-                INNER JOIN questions q ON q.id = m.question_id
-                LEFT JOIN topics t ON t.id = m.unit_id
-                WHERE m.user_uid = ?' . ($dueOnly ? ' AND (m.next_review_at IS NULL OR m.next_review_at <= NOW())' : '') .
-                ' ORDER BY m.next_review_at ASC, m.wrong_count DESC LIMIT ' . $limit;
-        $stmt = $db->prepare($sql);
-        $stmt->execute([$user['uid']]);
-        $rows = $stmt->fetchAll();
-        foreach ($rows as &$r) {
-            $r['options'] = $r['options'] === null ? null : json_decode((string) $r['options'], true);
-        }
-        unset($r);
-        jsonResponse(['mistakes' => $rows], 200);
+        $data = SrsService::queue($db, $user['uid'], $limit, !$dueOnly);
+        jsonResponse([
+            'summary' => $data['summary'],
+            'mistakes' => $data['items'],
+        ], 200);
     } else {
         jsonResponse(['error' => 'Endpoint not found'], 404);
     }

@@ -11,9 +11,41 @@ final class RateLimiter {
     }
 
     /**
+     * Reads current bucket usage without incrementing hits (used for quota display).
+     */
+    public static function status(PDO $db, string $bucket, int $maxHits, int $windowSeconds): array {
+        $key = substr($bucket, 0, 128);
+        $maxHits = max(1, $maxHits);
+        $stmt = $db->prepare('SELECT hits, TIMESTAMPDIFF(SECOND, NOW(), reset_at) AS remaining_sec
+            FROM api_rate_limits WHERE bucket_key = ?');
+        $stmt->execute([$key]);
+        $row = $stmt->fetch();
+
+        if (!$row || (int) $row['remaining_sec'] <= 0) {
+            return [
+                'limit' => $maxHits,
+                'used' => 0,
+                'remaining' => $maxHits,
+                'retry_after' => 0,
+                'window_seconds' => max(1, $windowSeconds),
+            ];
+        }
+
+        $used = max(0, (int) $row['hits']);
+        $remaining = max(0, $maxHits - $used);
+        return [
+            'limit' => $maxHits,
+            'used' => $used,
+            'remaining' => $remaining,
+            'retry_after' => $remaining === 0 ? max(1, (int) $row['remaining_sec']) : 0,
+            'window_seconds' => max(1, $windowSeconds),
+        ];
+    }
+
+    /**
      * Checks and increments a rate limit bucket. Throws RuntimeException(429) if exceeded.
      */
-    public static function check(PDO $db, string $bucket, int $maxHits, int $windowSeconds): void {
+    public static function check(PDO $db, string $bucket, int $maxHits, int $windowSeconds, ?string $customMessage = null): void {
         $key = substr($bucket, 0, 128);
         $windowSeconds = max(1, $windowSeconds);
 
@@ -39,7 +71,10 @@ final class RateLimiter {
             if ($hits > $maxHits) {
                 if ($ownTx) $db->commit();
                 header('Retry-After: ' . $retryAfter);
-                throw new RuntimeException("Bạn thao tác quá nhanh. Vui lòng thử lại sau {$retryAfter} giây.", 429);
+                $msg = $customMessage !== null
+                    ? str_replace('{retry}', (string) $retryAfter, $customMessage)
+                    : "Bạn thao tác quá nhanh. Vui lòng thử lại sau {$retryAfter} giây.";
+                throw new RuntimeException($msg, 429);
             }
 
             $db->prepare('UPDATE api_rate_limits SET hits = ? WHERE bucket_key = ?')->execute([$hits, $key]);

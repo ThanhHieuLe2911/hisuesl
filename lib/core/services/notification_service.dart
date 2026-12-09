@@ -136,6 +136,72 @@ class NotificationService {
     );
   }
 
+  /// Đặt lịch thông báo nhắc ôn tập SRS (ID = 2, tách riêng với nhắc học hằng ngày ID = 0).
+  Future<void> scheduleSrsReviewNotification({
+    required DateTime scheduledAt,
+    required int dueCount,
+  }) async {
+    await flutterLocalNotificationsPlugin.cancel(2);
+
+    final tzTime = tz.TZDateTime.from(scheduledAt, tz.local);
+    if (kDebugMode) {
+      debugPrint('[Notification] SRS review scheduled ($dueCount due): $tzTime');
+    }
+
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'srs_review_channel_v1',
+        'Nhắc ôn lại câu sai',
+        channelDescription:
+            'Nhắc bạn ôn lại các câu từng làm sai đúng thời điểm để nhớ lâu hơn',
+        importance: Importance.high,
+        priority: Priority.high,
+        visibility: NotificationVisibility.public,
+        icon: '@mipmap/ic_launcher',
+        playSound: true,
+        enableVibration: true,
+        category: AndroidNotificationCategory.reminder,
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+
+    final body = dueCount > 1
+        ? 'Bạn có $dueCount câu hay sai đến hạn ôn hôm nay — vào ôn vài phút để nhớ lâu nhé!'
+        : 'Đã đến hạn ôn tập lại câu từng làm sai — vào ôn nhanh cùng HisuESL nhé!';
+
+    try {
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        2,
+        'Đến giờ ôn lại câu sai rồi!',
+        body,
+        tzTime,
+        details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } catch (_) {
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        2,
+        'Đến giờ ôn lại câu sai rồi!',
+        body,
+        tzTime,
+        details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    }
+  }
+
+  Future<void> cancelSrsNotification() async {
+    await flutterLocalNotificationsPlugin.cancel(2);
+  }
+
   Future<void> cancelAll() async {
     await flutterLocalNotificationsPlugin.cancelAll();
   }

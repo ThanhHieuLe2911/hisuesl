@@ -27,10 +27,13 @@ $routes = [
     'otp:send'        => [['POST'], 'Otp'],
     'otp:verify'      => [['POST'], 'Otp'],
     'chat:'           => [['POST'], 'Chat'],
+    'chat:quota'      => [['GET'],  'Chat'],
     'quiz:check'      => [['POST'], 'Quiz'],
     'quiz:submit'     => [['POST'], 'Quiz'],
     'users:sync'      => [['POST'], 'User'],
     'users:mistakes'  => [['GET'],  'User'],
+    'srs:queue'       => [['GET'],  'Srs'],
+    'srs:review'      => [['POST'], 'Srs'],
     'avatar:'         => [['POST'], 'Avatar'],
 ];
 

@@ -4,14 +4,20 @@ import 'package:flutter/foundation.dart';
 import '../models/conversation.dart';
 
 class ChatHistoryService {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  ChatHistoryService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+  })  : _db = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance;
+
+  final FirebaseFirestore _db;
+  final FirebaseAuth _auth;
 
   String get _uid {
-    final auth = FirebaseAuth.instance;
-    if (auth.currentUser == null) {
+    if (_auth.currentUser == null) {
       throw Exception('User chưa đăng nhập');
     }
-    return auth.currentUser!.uid;
+    return _auth.currentUser!.uid;
   }
 
   CollectionReference get _conversationsCollection =>
@@ -37,6 +43,7 @@ class ChatHistoryService {
               (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
           updatedAt:
               (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          mode: (data['mode'] as String?) ?? 'free',
         );
       }).toList();
     });
@@ -56,6 +63,7 @@ class ChatHistoryService {
               (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
           updatedAt:
               (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          mode: (data['mode'] as String?) ?? 'free',
         );
       }).toList();
     } catch (e) {
@@ -66,15 +74,20 @@ class ChatHistoryService {
 
   Stream<List<Conversation>> getConversationsStream() => getConversations();
 
-  Future<Conversation> createConversation() async {
+  Future<Conversation> createConversation({
+    String mode = 'free',
+    String? title,
+  }) async {
     final now = DateTime.now();
     final conversations = await getConversationsOnce();
-    final newTitle = 'Đoạn chat ${conversations.length + 1}';
+    final newTitle =
+        (title != null && title.trim().isNotEmpty) ? title.trim() : 'Đoạn chat ${conversations.length + 1}';
 
     final docRef = await _conversationsCollection.add({
       'title': newTitle,
       'createdAt': Timestamp.fromDate(now),
       'updatedAt': Timestamp.fromDate(now),
+      'mode': mode,
     });
 
     return Conversation(
@@ -82,7 +95,20 @@ class ChatHistoryService {
       title: newTitle,
       createdAt: now,
       updatedAt: now,
+      mode: mode,
     );
+  }
+
+  Future<void> updateConversationMode(
+      String conversationId, String mode) async {
+    try {
+      await _conversationDoc(conversationId).update({
+        'mode': mode,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      if (kDebugMode) debugPrint('Lỗi cập nhật mode conversation: $e');
+    }
   }
 
   /// Deletes a conversation and all its messages in safe 400-doc batches (supports >500 messages).
