@@ -50,6 +50,7 @@
 
 ---
 
-## 4. Ghi chú đồng bộ
+## 4. Ghi chú đồng bộ & Sửa lỗi phát hiện khi test thực tế
+- **Sửa lỗi nhận diện trình độ CEFR (`FirebaseAuthService.php`):** Khi test thực tế phát hiện `FirebaseAuthService::requireUser()` chỉ `SELECT is_locked` từ bảng `app_users` (thiếu `display_name, cefr_level`) khiến `HisubotPromptService` rơi về mặc định `A1` dù học viên đang ở `B1`. Đã nâng cấp `requireUser()` lấy đồng thời `is_locked, display_name, cefr_level` từ MySQL (kèm fallback `cefr_level` hợp lệ nếu tài khoản mới chưa đồng bộ), và bổ sung kiểm thử hồi quy xác nhận server đọc đúng `cefr_level` thật của học viên.
 - **Firestore Security Rules (`firestore.rules`):** Không cần thay đổi (trường `conversations.mode` đã được cấp phép hợp lệ từ 1–50 ký tự).
-- **XAMPP Local:** Cần copy thư mục `backend/` (ghi đè, giữ nguyên `uploads\avatars\`) sang `C:\xampp\htdocs\hisuesl_backend\` để kích hoạt `HisubotPromptService.php`, Rate Limit 3 tầng và route `GET /api/chat/quota`.
+- **XAMPP Local:** Cần copy thư mục `backend/` (ghi đè, giữ nguyên `uploads\avatars\`) sang `C:\xampp\htdocs\hisuesl_backend\` để kích hoạt `FirebaseAuthService.php`, `HisubotPromptService.php`, Rate Limit 3 tầng và route `GET /api/chat/quota`.

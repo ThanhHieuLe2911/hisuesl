@@ -6,6 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
 import 'package:hisuesl/core/services/sound_service.dart';
 import 'package:hisuesl/features/learn/models/question_model.dart';
+import 'package:hisuesl/features/speaking/models/speaking_models.dart';
+import 'package:hisuesl/features/speaking/services/speech_service.dart';
+import 'package:hisuesl/features/speaking/widgets/speaking_practice_card.dart';
 import 'package:hisuesl/widgets/ipa_text.dart';
 import '../models/srs_item.dart';
 import '../services/srs_service.dart';
@@ -17,12 +20,14 @@ class SrsReviewScreen extends StatefulWidget {
   final bool includeUpcoming;
   final bool forHeartRecovery;
   final SrsService? srsService;
+  final SpeechRecognizerAdapter? speechRecognizer;
 
   const SrsReviewScreen({
     super.key,
     this.includeUpcoming = false,
     this.forHeartRecovery = false,
     this.srsService,
+    this.speechRecognizer,
   });
 
   @override
@@ -43,6 +48,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
 
   int _currentIndex = 0;
   int _correctCount = 0;
+  int _reviewedCount = 0;
   bool _isChecked = false;
   bool _submitting = false;
   bool _finishing = false;
@@ -50,6 +56,9 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
   dynamic _selectedAnswer;
   List<String> _arrangeAvailableWords = [];
   List<String> _arrangeSelectedWords = [];
+  String? _lastSpeakingSpoken;
+  bool _speakingEvaluated = false;
+  bool _speakingPassedLocally = false;
 
   @override
   void initState() {
@@ -74,7 +83,17 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
 
   void _speak(String text) {
     try {
+      _flutterTts.setSpeechRate(0.5);
       _flutterTts.speak(text);
+    } catch (_) {}
+  }
+
+  Future<void> _speakWithRate(String text, {bool slow = false}) async {
+    try {
+      await _flutterTts.stop();
+      await _flutterTts.setLanguage('en-US');
+      await _flutterTts.setSpeechRate(slow ? 0.34 : 0.48);
+      await _flutterTts.speak(text);
     } catch (_) {}
   }
 
@@ -95,6 +114,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
         _items = res.items;
         _currentIndex = 0;
         _correctCount = 0;
+        _reviewedCount = 0;
         _isLoading = false;
       });
       if (_items.isNotEmpty) {
@@ -111,10 +131,16 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
 
   void _setupCurrentItem() {
     if (_items.isEmpty) return;
-    final q = _items[_currentIndex].question;
+    final item = _items[_currentIndex];
+    final q = item.question;
     _isChecked = false;
     _selectedAnswer = null;
+    _lastSpeakingSpoken = null;
+    _speakingEvaluated = false;
+    _speakingPassedLocally = false;
     _typeController.clear();
+
+    if (item.isSpeaking) return;
 
     if (q.type == QuestionType.arrange) {
       _arrangeSelectedWords = [];
@@ -125,9 +151,30 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     }
   }
 
+  Future<void> _onSrsSpeakingEvaluated(PronunciationEvaluation eval) async {
+    if (_isChecked || _submitting) return;
+    setState(() {
+      _lastSpeakingSpoken = eval.spokenText;
+      _speakingEvaluated = true;
+      _speakingPassedLocally = eval.passed;
+    });
+    if (eval.passed) {
+      await _submitReviewAnswer(eval.spokenText);
+    }
+  }
+
+  void _skipSrsSpeakingItem() {
+    if (_isChecked || _submitting) return;
+    _moveToNext();
+  }
+
   bool _canSubmit() {
     if (_isChecked || _submitting || _items.isEmpty) return false;
-    final q = _items[_currentIndex].question;
+    final item = _items[_currentIndex];
+    if (item.isSpeaking) {
+      return _speakingEvaluated && !_speakingPassedLocally;
+    }
+    final q = item.question;
     if (q.type == QuestionType.arrange) return _arrangeSelectedWords.isNotEmpty;
     if (q.type == QuestionType.typing) {
       return _typeController.text.trim().isNotEmpty;
@@ -137,9 +184,12 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
 
   Future<void> _checkCurrentAnswer() async {
     if (!_canSubmit()) return;
-    setState(() => _submitting = true);
-
     final item = _items[_currentIndex];
+    if (item.isSpeaking) {
+      await _submitReviewAnswer(_lastSpeakingSpoken ?? '');
+      return;
+    }
+
     final q = item.question;
     dynamic rawAnswer;
     if (q.type == QuestionType.arrange) {
@@ -149,7 +199,14 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     } else {
       rawAnswer = _selectedAnswer?.toString() ?? '';
     }
+    await _submitReviewAnswer(rawAnswer);
+  }
 
+  Future<void> _submitReviewAnswer(dynamic rawAnswer) async {
+    if (_isChecked || _submitting || _items.isEmpty) return;
+    setState(() => _submitting = true);
+
+    final item = _items[_currentIndex];
     SrsReviewResult result;
     try {
       result = await _srsService.submitReview(item.questionId, rawAnswer);
@@ -173,6 +230,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     setState(() {
       _isChecked = true;
       _submitting = false;
+      _reviewedCount++;
       if (result.isCorrect) _correctCount++;
     });
 
@@ -339,11 +397,12 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     if (_finishing) return;
     _finishing = true;
 
+    final int totalSubmitted = _reviewedCount;
     SrsSessionReward reward;
     try {
       reward = await _srsService.completeSessionReward(
         correctCount: _correctCount,
-        totalCount: _items.length,
+        totalCount: totalSubmitted,
         recoverHeart: widget.forHeartRecovery,
       );
       // Refresh SRS queue summary & reschedule local reminder notification
@@ -356,7 +415,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
         pointsEarned: 0,
         heartRecovered: false,
         newHearts: 0,
-        passed: _items.isNotEmpty && (_correctCount / _items.length) >= 0.6,
+        passed: totalSubmitted > 0 && (_correctCount / totalSubmitted) >= 0.6,
       );
     }
 
@@ -416,7 +475,9 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                     children: [
                       Expanded(
                         child: _summaryStat(
-                            'Chính xác', '$_correctCount/${_items.length}', Colors.blue),
+                            'Chính xác',
+                            '$_correctCount/${_reviewedCount > 0 ? _reviewedCount : _items.length}',
+                            Colors.blue),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -772,45 +833,64 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Câu ôn ${_currentIndex + 1}/${_items.length}',
+                      currentItem.isSpeaking
+                          ? 'Ôn phát âm • Câu ${_currentIndex + 1}/${_items.length}'
+                          : 'Câu ôn ${_currentIndex + 1}/${_items.length}',
                       style: GoogleFonts.dongle(
                         fontSize: 24,
                         color: Colors.grey,
                         height: 1.0,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    if (currentQ.type == QuestionType.listening)
-                      GestureDetector(
-                        onTap: () => _speak(currentQ.questionText),
-                        child: Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: Colors.indigo,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: const Icon(Icons.volume_up_rounded,
-                              color: Colors.white, size: 50),
-                        ),
+                    const SizedBox(height: 6),
+                    if (currentItem.isSpeaking &&
+                        currentItem.speakingChallenge != null)
+                      SpeakingPracticeCard(
+                        key: ValueKey(
+                            'srs_${currentItem.questionId}_$_currentIndex'),
+                        challenge: currentItem.speakingChallenge!,
+                        recognizer: widget.speechRecognizer,
+                        onSpeakSample: _speakWithRate,
+                        onEvaluated: _onSrsSpeakingEvaluated,
+                        onSkip: _skipSrsSpeakingItem,
+                        showSkipButton: true,
+                        skipButtonLabel: 'Chưa tiện nói (Để lần sau)',
+                        showNoHeartLossBadge: false,
+                        isLocked: _isChecked || _submitting,
                       )
-                    else
-                      IpaText.rich(
-                        currentQ.questionText,
-                        baseStyle: GoogleFonts.dongle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.bold,
-                          height: 1.1,
-                          color: Colors.black87,
+                    else ...[
+                      if (currentQ.type == QuestionType.listening)
+                        GestureDetector(
+                          onTap: () => _speak(currentQ.questionText),
+                          child: Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: Colors.indigo,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Icon(Icons.volume_up_rounded,
+                                color: Colors.white, size: 50),
+                          ),
+                        )
+                      else
+                        IpaText.rich(
+                          currentQ.questionText,
+                          baseStyle: GoogleFonts.dongle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.bold,
+                            height: 1.1,
+                            color: Colors.black87,
+                          ),
                         ),
-                      ),
-                    const SizedBox(height: 28),
-                    if (currentQ.type == QuestionType.multipleChoice ||
-                        currentQ.type == QuestionType.listening)
-                      _buildMultipleChoiceArea(currentQ)
-                    else if (currentQ.type == QuestionType.arrange)
-                      _buildArrangeArea()
-                    else
-                      _buildTypingArea(),
+                      const SizedBox(height: 28),
+                      if (currentQ.type == QuestionType.multipleChoice ||
+                          currentQ.type == QuestionType.listening)
+                        _buildMultipleChoiceArea(currentQ)
+                      else if (currentQ.type == QuestionType.arrange)
+                        _buildArrangeArea()
+                      else
+                        _buildTypingArea(),
+                    ],
                   ],
                 ),
               ),
@@ -822,7 +902,9 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.indigo,
+                    backgroundColor: currentItem.isSpeaking
+                        ? Colors.orange.shade700
+                        : Colors.indigo,
                     disabledBackgroundColor: Colors.grey.shade300,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -839,12 +921,20 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                             strokeWidth: 2.5,
                           ),
                         )
-                      : Text(
-                          'KIỂM TRA',
-                          style: GoogleFonts.dongle(
-                            fontSize: 30,
-                            color: _canSubmit() ? Colors.white : Colors.grey,
-                            fontWeight: FontWeight.bold,
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            currentItem.isSpeaking
+                                ? (_speakingEvaluated && !_speakingPassedLocally
+                                    ? 'CHƯA ĐẠT • TIẾP TỤC'
+                                    : 'BẤM MICRO ĐỂ ÔN PHÁT ÂM')
+                                : 'KIỂM TRA',
+                            maxLines: 1,
+                            style: GoogleFonts.dongle(
+                              fontSize: currentItem.isSpeaking ? 26 : 30,
+                              color: _canSubmit() ? Colors.white : Colors.grey,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                 ),

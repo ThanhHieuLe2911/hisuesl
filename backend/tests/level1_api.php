@@ -217,7 +217,15 @@ check($revFail['status'] === 200 && $revFail['json']['is_correct'] === false
     && ($revFail['json']['srs']['mastery_stage'] ?? '') === 'learning', 'SRS wrong review resets streak and interval to 1 day');
 
 // 6. Vocabulary batch lookup (?ids=...) + clean sequential IDs + interj normalization
-$vBatch1 = $content->save('vocabularies', ['unit_id' => $qTopic, 'cefr_level' => 'A1', 'word' => 'Hello', 'meaning' => 'Xin chào', 'type' => 'interj']);
+$vBatch1 = $content->save('vocabularies', [
+    'unit_id' => $qTopic,
+    'cefr_level' => 'A1',
+    'word' => 'Hello',
+    'meaning' => 'Xin chào',
+    'pronunciation' => '/həˈləʊ/',
+    'type' => 'interj',
+    'example_sentence' => 'Hello, nice to meet you.',
+]);
 $vBatch2 = $content->save('vocabularies', ['unit_id' => $qTopic, 'cefr_level' => 'B1', 'word' => 'Achieve', 'meaning' => 'Đạt được', 'type' => 'verb']);
 check($vBatch1 === "v{$qTopic}_A1_01", 'Vocabulary gets ordered sequential ID v{unit}_{level}_{seq}');
 check($vBatch2 === "v{$qTopic}_B1_01", 'Vocabulary sequence scopes per (unit, level)');
@@ -225,6 +233,65 @@ check($content->find('vocabularies', $vBatch1)['type'] === 'phrase', 'Obscure in
 check($qMc === "q{$qTopic}_A1_01", 'Question gets ordered sequential ID q{unit}_{level}_{seq}');
 $batchRes = $apiJson('GET', "/api/vocabularies?ids={$vBatch1},{$vBatch2}");
 check($batchRes['status'] === 200 && count($batchRes['json']) === 2, 'GET /api/vocabularies?ids=... batch lookup works');
+
+// 6b. Speaking Quiz Grading (failed speaking counts as wrong; quiet-room skip queues review without accuracy penalty) & SRS Speaking Review
+$swId = 'sw_' . $vBatch1;
+$ssId = 'ss_' . $vBatch1;
+$speakQuizId = 'att_' . bin2hex(random_bytes(6));
+$speakQuizRes = $apiJson('POST', '/api/quiz/submit', [
+    'attempt_id' => $speakQuizId,
+    'unit_id' => $qTopic,
+    'cefr_level' => 'A1',
+    'answers' => [
+        ['question_id' => $qMc, 'answer' => 'Xin chào'],
+        ['question_id' => $swId, 'answer' => 'completely wrong'],
+        ['question_id' => $ssId, 'answer' => '', 'skipped' => true],
+    ],
+], $jwt);
+check($speakQuizRes['status'] === 200
+    && ($speakQuizRes['json']['total_questions'] ?? 0) === 2
+    && ($speakQuizRes['json']['correct_count'] ?? 0) === 1
+    && count($speakQuizRes['json']['mistakes'] ?? []) === 1
+    && ($speakQuizRes['json']['mistakes'][0]['question_id'] ?? '') === $swId
+    && ($speakQuizRes['json']['mistakes'][0]['type'] ?? '') === 'speaking', 'quiz/submit counts failed speaking in accuracy while quiet-room skip does not penalize total_questions');
+
+$srsWithSpeaking = $apiJson('GET', '/api/srs/queue?limit=20&include_upcoming=1', null, $jwt);
+$srsItemsById = [];
+foreach (($srsWithSpeaking['json']['items'] ?? []) as $it) {
+    $srsItemsById[$it['question_id']] = $it;
+}
+check($srsWithSpeaking['status'] === 200
+    && isset($srsItemsById[$swId]) && ($srsItemsById[$swId]['type'] ?? '') === 'speaking'
+    && ($srsItemsById[$swId]['speaking']['target_text'] ?? '') === 'Hello'
+    && isset($srsItemsById[$ssId]) && ($srsItemsById[$ssId]['type'] ?? '') === 'speaking'
+    && ($srsItemsById[$ssId]['speaking']['is_sentence'] ?? false) === true, 'SRS queue returns both failed and quiet-room-skipped speaking challenges with metadata');
+
+$srsSpeakFail = $apiJson('POST', '/api/srs/review', ['question_id' => $swId, 'answer' => 'banana'], $jwt);
+check($srsSpeakFail['status'] === 200
+    && $srsSpeakFail['json']['is_correct'] === false
+    && ($srsSpeakFail['json']['type'] ?? '') === 'speaking'
+    && ($srsSpeakFail['json']['srs']['interval_days'] ?? 0) === 1, 'SRS speaking review marks low-score speech incorrect');
+
+$srsSpeakPass = $apiJson('POST', '/api/srs/review', ['question_id' => $swId, 'answer' => 'Hello'], $jwt);
+check($srsSpeakPass['status'] === 200
+    && $srsSpeakPass['json']['is_correct'] === true
+    && ($srsSpeakPass['json']['score_percent'] ?? 0) === 100
+    && ($srsSpeakPass['json']['srs']['interval_days'] ?? 0) === 3, 'SRS speaking review grades accurate speech >=75% and advances SM-2 to 3 days');
+
+$speakPassQuizId = 'att_' . bin2hex(random_bytes(6));
+$speakPassQuizRes = $apiJson('POST', '/api/quiz/submit', [
+    'attempt_id' => $speakPassQuizId,
+    'unit_id' => $qTopic,
+    'cefr_level' => 'A1',
+    'answers' => [
+        ['question_id' => $qMc, 'answer' => 'Xin chào'],
+        ['question_id' => $ssId, 'answer' => 'Hello nice to meet you'],
+    ],
+], $jwt);
+check($speakPassQuizRes['status'] === 200
+    && ($speakPassQuizRes['json']['total_questions'] ?? 0) === 2
+    && ($speakPassQuizRes['json']['correct_count'] ?? 0) === 2
+    && ($speakPassQuizRes['json']['passed'] ?? false) === true, 'quiz/submit rewards passing speaking challenge in total score and accuracy');
 
 // 7. Gemini Proxy (JSON + SSE streaming + multi-turn + Stage 2C multi-mode & 3-tier quota)
 $quotaBefore = $apiJson('GET', '/api/chat/quota', null, $jwt);
@@ -259,7 +326,7 @@ check($chatJson['status'] === 200
     && ($chatJson['json']['mode'] ?? '') === 'free'
     && ($chatJson['json']['quota']['remaining_today'] ?? 0) === 59, 'POST /api/chat JSON mode passes multi-turn history and decrements daily quota');
 
-// Role-play mode (topic 4: Mua sắm)
+// Role-play mode (topic 4: Mua sắm) — verifies server loads learner's real cefr_level (B1 from synced app_users, NOT A1 fallback!)
 $chatRoleplay = $apiJson('POST', '/api/chat', [
     'message' => 'Hello, how much is this shirt?',
     'mode' => 'roleplay:4',
@@ -267,8 +334,9 @@ $chatRoleplay = $apiJson('POST', '/api/chat', [
 ], $jwt);
 check($chatRoleplay['status'] === 200
     && ($chatRoleplay['json']['mode'] ?? '') === 'roleplay'
+    && ($chatRoleplay['json']['cefr_level'] ?? '') === 'B1'
     && ($chatRoleplay['json']['topic_id'] ?? 0) === 4
-    && ($chatRoleplay['json']['topic_title'] ?? '') === 'Mua sắm', 'POST /api/chat supports roleplay:4 topic resolution');
+    && ($chatRoleplay['json']['topic_title'] ?? '') === 'Mua sắm', 'POST /api/chat resolves real cefr_level from MySQL app_users and roleplay:4 topic');
 
 // Writing mode accepts >500 chars (up to 1500)
 $chatWriting = $apiJson('POST', '/api/chat', [
@@ -296,6 +364,7 @@ $pFree = HisubotPromptService::build($db, ['uid' => $uid, 'name' => 'Test', 'cef
 $pRole = HisubotPromptService::build($db, ['uid' => $uid, 'name' => 'Test', 'cefr_level' => 'A1'], 'roleplay', 4);
 $pWrite = HisubotPromptService::build($db, ['uid' => $uid, 'name' => 'Test', 'cefr_level' => 'B2'], 'writing', 1);
 check(str_contains($pFree['system_prompt'], 'QUY TẮC BẮT BUỘC') && str_contains($pFree['system_prompt'], 'CHỈ hỗ trợ học tiếng Anh'), 'Server System Prompt enforces strict English-only scope guardrail');
+check(str_contains($pFree['system_prompt'], '[Phát âm]') && str_contains($pFree['system_prompt'], 'Hello'), 'Hisubot free prompt includes speaking pronunciation mistakes from MySQL');
 check(str_contains($pRole['system_prompt'], 'Mua sắm') && str_contains($pRole['system_prompt'], '---'), 'Role-play prompt injects topic scenario and English/Vietnamese separator');
 check(str_contains($pWrite['system_prompt'], 'Bản viết đã sửa') && str_contains($pWrite['system_prompt'], 'B2'), 'Writing prompt enforces 4-part CEFR feedback structure');
 
@@ -307,7 +376,8 @@ $db->prepare('DELETE FROM api_rate_limits WHERE bucket_key LIKE ?')->execute(['c
 
 // 8. Admin Panel Enhancements: learners list/detail, lock user -> API 403, unclassified filter, search, account password/RBAC, CSRF logout
 check($request('/admin/users/index.php')['status'] === 200 && str_contains($request('/admin/users/index.php')['body'], 'learner@example.com'), 'Admin learners list displays synced learner');
-check($request('/admin/users/detail.php?uid=' . urlencode($uid))['status'] === 200, 'Admin learner detail renders');
+$adminDetailRes = $request('/admin/users/detail.php?uid=' . urlencode($uid));
+check($adminDetailRes['status'] === 200 && str_contains($adminDetailRes['body'], 'Phát âm'), 'Admin learner detail renders speaking pronunciation mistakes badge');
 check($request('/admin/users/index.php', ['csrf_token' => $csrf, 'uid' => $uid, 'action' => 'lock'])['status'] === 302, 'Admin locks learner');
 check($apiJson('POST', '/api/chat', ['message' => 'Hello', 'stream' => false], $jwt)['status'] === 403, 'Locked learner blocked with 403 on API');
 check($request('/admin/users/index.php', ['csrf_token' => $csrf, 'uid' => $uid, 'action' => 'unlock'])['status'] === 302, 'Admin unlocks learner');

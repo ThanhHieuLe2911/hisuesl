@@ -29,13 +29,17 @@ if (tableExists($db, 'quiz_logs')) {
 
 $mistakes = [];
 if (tableExists($db, 'user_mistakes')) {
-    $mStmt = $db->prepare('SELECT m.*, q.question_text, q.correct_answer, t.title AS unit_title
+    $mStmt = $db->prepare("SELECT m.*, q.question_text, q.correct_answer,
+            v.word AS v_word, v.example_sentence AS v_example,
+            t.title AS unit_title
         FROM user_mistakes m
-        INNER JOIN questions q ON q.id = m.question_id
+        LEFT JOIN questions q ON q.id = m.question_id
+        LEFT JOIN vocabularies v
+            ON LEFT(m.question_id, 3) IN ('sw_', 'ss_') AND v.id = SUBSTRING(m.question_id, 4)
         LEFT JOIN topics t ON t.id = m.unit_id
-        WHERE m.user_uid = ?
+        WHERE m.user_uid = ? AND (q.id IS NOT NULL OR v.id IS NOT NULL)
         ORDER BY m.wrong_count DESC, m.last_wrong_at DESC
-        LIMIT 20');
+        LIMIT 20");
     $mStmt->execute([$uid]);
     $mistakes = $mStmt->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -120,11 +124,23 @@ include __DIR__ . '/../partials/header.php';
                 <tr><th>Chủ đề</th><th>CEFR</th><th>Câu hỏi</th><th>Số lần sai</th><th>Chu kỳ ôn</th><th>Hạn ôn tiếp theo</th></tr>
             </thead>
             <tbody>
-                <?php foreach ($mistakes as $m): ?>
+                <?php foreach ($mistakes as $m):
+                    $isSpeakingMistake = ($m['question_text'] === null && $m['v_word'] !== null);
+                    $displayPrompt = $isSpeakingMistake
+                        ? (str_starts_with((string) $m['question_id'], 'ss_') && trim((string) $m['v_example']) !== ''
+                            ? trim((string) $m['v_example'])
+                            : trim((string) $m['v_word']))
+                        : (string) $m['question_text'];
+                ?>
                 <tr>
                     <td><?= htmlspecialchars($m['unit_title'] ?? '-') ?></td>
                     <td><span class="badge badge-info"><?= htmlspecialchars($m['cefr_level']) ?></span></td>
-                    <td><?= htmlspecialchars(mb_substr($m['question_text'], 0, 60)) ?></td>
+                    <td>
+                        <?php if ($isSpeakingMistake): ?>
+                            <span class="badge" style="background:#e0f2fe;color:#0369a1;margin-right:4px;">Phát âm</span>
+                        <?php endif; ?>
+                        <?= htmlspecialchars(mb_substr($displayPrompt, 0, 60)) ?>
+                    </td>
                     <td><strong style="color:#d63031;"><?= (int) $m['wrong_count'] ?></strong></td>
                     <td><?= (int) $m['interval_days'] ?> ngày</td>
                     <td><?= htmlspecialchars($m['next_review_at'] ?? '-') ?></td>

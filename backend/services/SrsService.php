@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/ContentRules.php';
 require_once __DIR__ . '/QuizGradingService.php';
+require_once __DIR__ . '/SpeakingGradingService.php';
 
 /**
  * Implicit SM-2 / Leitner Spaced Repetition System (SRS) engine backed by
@@ -9,13 +10,16 @@ require_once __DIR__ . '/QuizGradingService.php';
  */
 final class SrsService {
     public static function summary(PDO $db, string $uid): array {
-        $stmt = $db->prepare('SELECT
+        $stmt = $db->prepare("SELECT
                 COUNT(*) AS total_mistakes,
-                SUM(CASE WHEN next_review_at IS NULL OR next_review_at <= NOW() THEN 1 ELSE 0 END) AS due_count,
-                SUM(CASE WHEN correct_streak >= 3 AND interval_days >= 14 THEN 1 ELSE 0 END) AS mastered_count,
-                MIN(CASE WHEN next_review_at > NOW() THEN next_review_at ELSE NULL END) AS next_due_at
-            FROM user_mistakes
-            WHERE user_uid = ?');
+                SUM(CASE WHEN m.next_review_at IS NULL OR m.next_review_at <= NOW() THEN 1 ELSE 0 END) AS due_count,
+                SUM(CASE WHEN m.correct_streak >= 3 AND m.interval_days >= 14 THEN 1 ELSE 0 END) AS mastered_count,
+                MIN(CASE WHEN m.next_review_at > NOW() THEN m.next_review_at ELSE NULL END) AS next_due_at
+            FROM user_mistakes m
+            LEFT JOIN questions q ON q.id = m.question_id
+            LEFT JOIN vocabularies v
+                ON LEFT(m.question_id, 3) IN ('sw_', 'ss_') AND v.id = SUBSTRING(m.question_id, 4)
+            WHERE m.user_uid = ? AND (q.id IS NOT NULL OR v.id IS NOT NULL)");
         $stmt->execute([$uid]);
         $row = $stmt->fetch() ?: [];
 
@@ -42,14 +46,19 @@ final class SrsService {
         $summary = self::summary($db, $uid);
 
         $whereDue = $includeUpcoming ? '' : ' AND (m.next_review_at IS NULL OR m.next_review_at <= NOW())';
-        $sql = 'SELECT m.question_id, m.unit_id, m.cefr_level, m.wrong_count, m.correct_streak,
+        $sql = "SELECT m.question_id, m.unit_id, m.cefr_level, m.wrong_count, m.correct_streak,
                        m.ease_factor, m.interval_days, m.next_review_at, m.last_wrong_at,
                        (m.next_review_at IS NULL OR m.next_review_at <= NOW()) AS is_due,
-                       q.type, q.question_text, q.options, t.title AS unit_title
+                       q.type AS q_type, q.question_text, q.options,
+                       v.id AS v_id, v.word AS v_word, v.meaning AS v_meaning,
+                       v.pronunciation AS v_pronunciation, v.example_sentence AS v_example,
+                       t.title AS unit_title
                 FROM user_mistakes m
-                INNER JOIN questions q ON q.id = m.question_id
+                LEFT JOIN questions q ON q.id = m.question_id
+                LEFT JOIN vocabularies v
+                    ON LEFT(m.question_id, 3) IN ('sw_', 'ss_') AND v.id = SUBSTRING(m.question_id, 4)
                 LEFT JOIN topics t ON t.id = m.unit_id
-                WHERE m.user_uid = ?' . $whereDue . '
+                WHERE m.user_uid = ? AND (q.id IS NOT NULL OR v.id IS NOT NULL)" . $whereDue . '
                 ORDER BY is_due DESC, m.next_review_at ASC, m.wrong_count DESC
                 LIMIT ' . $limit;
 
@@ -61,23 +70,63 @@ final class SrsService {
         foreach ($rows as $r) {
             $streak = (int) $r['correct_streak'];
             $interval = (int) $r['interval_days'];
-            $items[] = [
-                'question_id' => (string) $r['question_id'],
-                'unit_id' => (int) $r['unit_id'],
-                'unit_title' => (string) ($r['unit_title'] ?? ('Unit ' . (int) $r['unit_id'])),
-                'cefr_level' => (string) $r['cefr_level'],
-                'wrong_count' => (int) $r['wrong_count'],
-                'correct_streak' => $streak,
-                'ease_factor' => round((float) $r['ease_factor'], 2),
-                'interval_days' => $interval,
-                'next_review_at' => $r['next_review_at'] !== null ? (string) $r['next_review_at'] : null,
-                'last_wrong_at' => $r['last_wrong_at'] !== null ? (string) $r['last_wrong_at'] : null,
-                'is_due' => (int) $r['is_due'] === 1,
-                'mastery_stage' => self::masteryStage($streak, $interval),
-                'type' => (string) $r['type'],
-                'question_text' => (string) $r['question_text'],
-                'options' => $r['options'] === null ? null : json_decode((string) $r['options'], true),
-            ];
+            $qId = (string) $r['question_id'];
+
+            if ($r['q_type'] !== null) {
+                $items[] = [
+                    'question_id' => $qId,
+                    'unit_id' => (int) $r['unit_id'],
+                    'unit_title' => (string) ($r['unit_title'] ?? ('Unit ' . (int) $r['unit_id'])),
+                    'cefr_level' => (string) $r['cefr_level'],
+                    'wrong_count' => (int) $r['wrong_count'],
+                    'correct_streak' => $streak,
+                    'ease_factor' => round((float) $r['ease_factor'], 2),
+                    'interval_days' => $interval,
+                    'next_review_at' => $r['next_review_at'] !== null ? (string) $r['next_review_at'] : null,
+                    'last_wrong_at' => $r['last_wrong_at'] !== null ? (string) $r['last_wrong_at'] : null,
+                    'is_due' => (int) $r['is_due'] === 1,
+                    'mastery_stage' => self::masteryStage($streak, $interval),
+                    'type' => (string) $r['q_type'],
+                    'question_text' => (string) $r['question_text'],
+                    'options' => $r['options'] === null ? null : json_decode((string) $r['options'], true),
+                ];
+            } elseif ($r['v_id'] !== null) {
+                $word = trim((string) ($r['v_word'] ?? ''));
+                $example = trim((string) ($r['v_example'] ?? ''));
+                $isSentence = str_starts_with($qId, 'ss_') && $example !== '';
+                $targetText = $isSentence ? $example : $word;
+                $rawMeaning = trim((string) ($r['v_meaning'] ?? ''));
+                $displayMeaning = ($isSentence && $word !== '' && $rawMeaning !== '')
+                    ? "{$word} — {$rawMeaning}"
+                    : $rawMeaning;
+                $ipa = trim((string) ($r['v_pronunciation'] ?? ''));
+
+                $items[] = [
+                    'question_id' => $qId,
+                    'unit_id' => (int) $r['unit_id'],
+                    'unit_title' => (string) ($r['unit_title'] ?? ('Unit ' . (int) $r['unit_id'])),
+                    'cefr_level' => (string) $r['cefr_level'],
+                    'wrong_count' => (int) $r['wrong_count'],
+                    'correct_streak' => $streak,
+                    'ease_factor' => round((float) $r['ease_factor'], 2),
+                    'interval_days' => $interval,
+                    'next_review_at' => $r['next_review_at'] !== null ? (string) $r['next_review_at'] : null,
+                    'last_wrong_at' => $r['last_wrong_at'] !== null ? (string) $r['last_wrong_at'] : null,
+                    'is_due' => (int) $r['is_due'] === 1,
+                    'mastery_stage' => self::masteryStage($streak, $interval),
+                    'type' => 'speaking',
+                    'question_text' => $targetText,
+                    'options' => null,
+                    'speaking' => [
+                        'vocab_id' => (string) $r['v_id'],
+                        'target_text' => $targetText,
+                        'pronunciation' => $ipa !== '' ? $ipa : null,
+                        'meaning' => $displayMeaning !== '' ? $displayMeaning : null,
+                        'focus_word' => $word !== '' ? $word : null,
+                        'is_sentence' => $isSentence,
+                    ],
+                ];
+            }
         }
 
         return [
@@ -92,18 +141,38 @@ final class SrsService {
      */
     public static function submitReview(PDO $db, string $uid, string $questionId, $submitted): array {
         $qId = ContentRules::contentId($questionId);
+        $scorePercent = null;
 
-        $qStmt = $db->prepare('SELECT * FROM questions WHERE id = ?');
-        $qStmt->execute([$qId]);
-        $qRow = $qStmt->fetch();
-        if (!$qRow) {
-            throw new RuntimeException('Không tìm thấy câu hỏi ôn tập.', 404);
+        if (SpeakingGradingService::parseSpeakingId($qId) !== null) {
+            $challenge = SpeakingGradingService::resolveChallenge($db, $qId);
+            if (!$challenge) {
+                throw new RuntimeException('Không tìm thấy câu phát âm ôn tập.', 404);
+            }
+            $spoken = is_scalar($submitted) ? trim((string) $submitted) : '';
+            $eval = SpeakingGradingService::evaluatePronunciation($challenge['target_text'], $spoken);
+            $isCorrect = $eval['passed'];
+            $scorePercent = $eval['percentage'];
+            $displayAnswer = $challenge['target_text'];
+            $explanation = SpeakingGradingService::buildExplanation($challenge);
+            $unitId = (int) $challenge['unit_id'];
+            $cefrLevel = (string) ($challenge['cefr_level'] ?: 'A1');
+            $qType = 'speaking';
+        } else {
+            $qStmt = $db->prepare('SELECT * FROM questions WHERE id = ?');
+            $qStmt->execute([$qId]);
+            $qRow = $qStmt->fetch();
+            if (!$qRow) {
+                throw new RuntimeException('Không tìm thấy câu hỏi ôn tập.', 404);
+            }
+
+            $q = ContentRules::questionForApi($qRow);
+            $isCorrect = QuizGradingService::evaluateAnswer($q, $submitted);
+            $displayAnswer = QuizGradingService::displayAnswer($q);
+            $explanation = QuizGradingService::buildExplanation($db, $q);
+            $unitId = (int) $q['unit_id'];
+            $cefrLevel = (string) ($q['cefr_level'] ?? 'A1');
+            $qType = (string) $q['type'];
         }
-
-        $q = ContentRules::questionForApi($qRow);
-        $isCorrect = QuizGradingService::evaluateAnswer($q, $submitted);
-        $displayAnswer = QuizGradingService::displayAnswer($q);
-        $explanation = QuizGradingService::buildExplanation($db, $q);
 
         $db->beginTransaction();
         try {
@@ -111,9 +180,6 @@ final class SrsService {
                 FROM user_mistakes WHERE user_uid = ? AND question_id = ? FOR UPDATE');
             $mStmt->execute([$uid, $qId]);
             $m = $mStmt->fetch();
-
-            $unitId = (int) $q['unit_id'];
-            $cefrLevel = (string) ($q['cefr_level'] ?? 'A1');
 
             if (!$m) {
                 if ($isCorrect) {
@@ -176,9 +242,9 @@ final class SrsService {
             throw $e;
         }
 
-        return [
+        $payload = [
             'question_id' => $qId,
-            'type' => $q['type'],
+            'type' => $qType,
             'is_correct' => $isCorrect,
             'display_answer' => $displayAnswer,
             'explanation' => $explanation,
@@ -191,5 +257,9 @@ final class SrsService {
                 'mastery_stage' => self::masteryStage($nextStreak, $nextInterval),
             ],
         ];
+        if ($scorePercent !== null) {
+            $payload['score_percent'] = $scorePercent;
+        }
+        return $payload;
     }
 }

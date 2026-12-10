@@ -100,7 +100,7 @@ final class HisubotPromptService {
         };
     }
 
-    public static function build(PDO $db, array $user, string $mode, int $topicId, array $learnedUnits = []): array {
+    public static function build(PDO $db, array $user, string $mode, int $topicId, array $learnedUnits = [], ?string $fallbackCefr = null): array {
         $mode = self::normalizeMode($mode);
         $topicId = isset(self::ROLEPLAY_SCENARIOS[$topicId]) ? $topicId : 1;
         $limits = self::modeLimits($mode);
@@ -108,9 +108,12 @@ final class HisubotPromptService {
         $uid = (string) ($user['uid'] ?? '');
         $name = trim((string) ($user['name'] ?? ''));
         if ($name === '') $name = 'bạn';
+
+        // Prefer authoritative cefr_level from MySQL app_users; fallback to validated client hint only if unset
         $cefr = strtoupper(trim((string) ($user['cefr_level'] ?? '')));
         if (!in_array($cefr, ['A1', 'A2', 'B1', 'B2'], true)) {
-            $cefr = 'A1';
+            $hint = strtoupper(trim((string) ($fallbackCefr ?? '')));
+            $cefr = in_array($hint, ['A1', 'A2', 'B1', 'B2'], true) ? $hint : 'A1';
         }
 
         // Sanitize optional learned unit IDs (1..8)
@@ -192,6 +195,7 @@ PROMPT;
 
         return [
             'mode' => $mode,
+            'cefr_level' => $cefr,
             'topic_id' => $topicId,
             'topic_title' => self::ROLEPLAY_SCENARIOS[$topicId]['title'],
             'limits' => $limits,
@@ -201,24 +205,38 @@ PROMPT;
 
     private static function fetchRecentMistakesPrompt(PDO $db, string $uid): string {
         if ($uid === '') return '';
-        $stmt = $db->prepare('SELECT q.question_text, q.correct_answer, m.wrong_count
+        $stmt = $db->prepare("SELECT m.question_id, m.wrong_count,
+                q.question_text, q.correct_answer,
+                v.word AS v_word, v.meaning AS v_meaning,
+                v.pronunciation AS v_pronunciation, v.example_sentence AS v_example
             FROM user_mistakes m
-            INNER JOIN questions q ON q.id = m.question_id
-            WHERE m.user_uid = ?
+            LEFT JOIN questions q ON q.id = m.question_id
+            LEFT JOIN vocabularies v
+                ON LEFT(m.question_id, 3) IN ('sw_', 'ss_') AND v.id = SUBSTRING(m.question_id, 4)
+            WHERE m.user_uid = ? AND (q.id IS NOT NULL OR v.id IS NOT NULL)
             ORDER BY m.wrong_count DESC, m.last_wrong_at DESC
-            LIMIT 5');
+            LIMIT 5");
         $stmt->execute([$uid]);
         $mistakes = $stmt->fetchAll();
         if (empty($mistakes)) return '';
 
         $lines = [];
         foreach ($mistakes as $m) {
-            $ans = (string) $m['correct_answer'];
-            $decoded = json_decode($ans, true);
-            if (is_array($decoded)) $ans = implode(' ', $decoded);
-            $lines[] = "- \"{$m['question_text']}\" (đáp án: {$ans}, sai {$m['wrong_count']} lần)";
+            if ($m['question_text'] !== null) {
+                $ans = (string) $m['correct_answer'];
+                $decoded = json_decode($ans, true);
+                if (is_array($decoded)) $ans = implode(' ', $decoded);
+                $lines[] = "- \"{$m['question_text']}\" (đáp án: {$ans}, sai {$m['wrong_count']} lần)";
+            } elseif ($m['v_word'] !== null) {
+                $isSentence = str_starts_with((string) $m['question_id'], 'ss_') && trim((string) $m['v_example']) !== '';
+                $target = $isSentence ? trim((string) $m['v_example']) : trim((string) $m['v_word']);
+                $ipa = trim((string) ($m['v_pronunciation'] ?? ''));
+                $ipaText = $ipa !== '' ? ", IPA {$ipa}" : '';
+                $lines[] = "- [Phát âm] \"{$target}\" (từ {$m['v_word']}{$ipaText}, nghĩa: {$m['v_meaning']}, cần luyện {$m['wrong_count']} lần)";
+            }
         }
-        return "\n\nCác câu/từ học viên hay làm sai gần đây (ưu tiên giải thích và lồng ghép ôn tập khi học viên hỏi ôn lỗi sai hoặc khi phù hợp):\n" . implode("\n", $lines);
+        if (empty($lines)) return '';
+        return "\n\nCác câu/từ học viên hay làm sai hoặc phát âm chưa đạt gần đây (ưu tiên giải thích, hướng dẫn cách đọc và lồng ghép ôn tập khi phù hợp):\n" . implode("\n", $lines);
     }
 
     private static function fetchUnitVocabHints(PDO $db, int $unitId, string $cefr, int $limit): array {

@@ -48,10 +48,11 @@ try {
     $mode = HisubotPromptService::normalizeMode($rawMode);
     $topicId = HisubotPromptService::resolveTopicId($rawMode, $body['topic_id'] ?? null);
     $learnedUnits = is_array($body['learned_units'] ?? null) ? $body['learned_units'] : [];
+    $fallbackCefr = isset($body['cefr_level']) ? (string) $body['cefr_level'] : null;
     $stream = !isset($body['stream']) || (bool) $body['stream'];
 
     // Build server-authoritative System Prompt & per-mode limits (ignores untrusted client system_prompt)
-    $promptPack = HisubotPromptService::build($db, $user, $mode, $topicId, $learnedUnits);
+    $promptPack = HisubotPromptService::build($db, $user, $mode, $topicId, $learnedUnits, $fallbackCefr);
     $limits = $promptPack['limits'];
 
     // Validate message BEFORE consuming rate-limit quota
@@ -93,6 +94,7 @@ try {
         'max_turn_chars'    => $limits['max_turn_chars'],
         'done_meta' => [
             'mode'        => $promptPack['mode'],
+            'cefr_level'  => $promptPack['cefr_level'],
             'topic_id'    => $promptPack['topic_id'],
             'topic_title' => $promptPack['topic_title'],
             'quota'       => $postQuota,

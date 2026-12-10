@@ -412,7 +412,8 @@ class PronunciationEvaluator {
       if (isClean) {
         usedIds.add(v.id);
         challenges.add(SpeakingChallenge(
-          id: 'speak_sentence_${v.id}',
+          id: 'ss_${v.id}',
+          vocabId: v.id,
           targetText: sentence,
           pronunciation:
               v.pronunciation.trim().isEmpty ? null : v.pronunciation.trim(),
@@ -433,7 +434,8 @@ class PronunciationEvaluator {
 
       usedIds.add(v.id);
       challenges.add(SpeakingChallenge(
-        id: 'speak_word_${v.id}',
+        id: 'sw_${v.id}',
+        vocabId: v.id,
         targetText: word,
         pronunciation:
             v.pronunciation.trim().isEmpty ? null : v.pronunciation.trim(),

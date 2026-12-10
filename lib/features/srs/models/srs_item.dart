@@ -1,4 +1,5 @@
 import 'package:hisuesl/features/learn/models/question_model.dart';
+import 'package:hisuesl/features/speaking/models/speaking_models.dart';
 
 class SrsSummary {
   final int totalMistakes;
@@ -43,6 +44,9 @@ class SrsItem {
   final bool isDue;
   final String masteryStage;
   final QuestionModel question;
+  final SpeakingChallenge? speakingChallenge;
+
+  bool get isSpeaking => speakingChallenge != null;
 
   const SrsItem({
     required this.questionId,
@@ -57,22 +61,48 @@ class SrsItem {
     required this.isDue,
     required this.masteryStage,
     required this.question,
+    this.speakingChallenge,
   });
 
   factory SrsItem.fromJson(Map<String, dynamic> json) {
     final questionId = json['question_id']?.toString() ?? '';
     final unitId = (json['unit_id'] as num?)?.toInt() ?? 1;
     final cefrLevel = json['cefr_level']?.toString() ?? 'A1';
+    final rawType = json['type']?.toString() ?? 'multipleChoice';
+    final isSpeakingItem = rawType.toLowerCase() == 'speaking' ||
+        json['speaking'] is Map<String, dynamic>;
 
     final question = QuestionModel.fromJson({
       'id': questionId,
       'unit_id': unitId,
       'cefr_level': cefrLevel,
-      'type': json['type']?.toString() ?? 'multipleChoice',
+      'type': isSpeakingItem ? 'typing' : rawType,
       'question_text': json['question_text']?.toString() ?? '',
-      'options': json['options'],
+      'options': isSpeakingItem ? null : json['options'],
       'correct_answer': null,
     });
+
+    SpeakingChallenge? speakingChallenge;
+    final speakingRaw = json['speaking'];
+    if (speakingRaw is Map<String, dynamic>) {
+      final target = speakingRaw['target_text']?.toString().trim() ??
+          question.questionText;
+      speakingChallenge = SpeakingChallenge(
+        id: questionId,
+        vocabId: speakingRaw['vocab_id']?.toString(),
+        targetText: target,
+        pronunciation: speakingRaw['pronunciation']?.toString(),
+        meaning: speakingRaw['meaning']?.toString(),
+        focusWord: speakingRaw['focus_word']?.toString(),
+        isSentence: speakingRaw['is_sentence'] == true,
+      );
+    } else if (isSpeakingItem) {
+      speakingChallenge = SpeakingChallenge(
+        id: questionId,
+        targetText: question.questionText,
+        isSentence: questionId.startsWith('ss_'),
+      );
+    }
 
     return SrsItem(
       questionId: questionId,
@@ -87,6 +117,7 @@ class SrsItem {
       isDue: json['is_due'] == true,
       masteryStage: json['mastery_stage']?.toString() ?? 'learning',
       question: question,
+      speakingChallenge: speakingChallenge,
     );
   }
 }

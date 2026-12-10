@@ -4,28 +4,348 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+/// Kiến trúc kết nối Backend 3 tầng cho cả đa máy Local lẫn Hosting Production:
+/// - Tầng 1 (Production HTTPS): Nếu `--dart-define=API_BASE_URL` hoặc `.env` trỏ tới URL HTTPS
+///   công khai, dùng thẳng không chạy bước dò local (0ms overhead).
+/// - Tầng 2 (Auto-Discovery Local): Khi chạy local, ping song song `/api/health` qua các cầu nối
+///   chuẩn (`127.0.0.1:8080` USB adb reverse, `172.16.0.1` LDPlayer, `10.0.2.2` AVD, `localhost`,
+///   cùng URL trong `.env`/URL đã lưu) và khóa endpoint đầu tiên trả `{"status":"ok","database":"connected"}`.
+/// - Tầng 3 (Cấu hình nhanh trong App): Cho phép người dùng nhập IP Wi-Fi LAN / Cloudflare Tunnel /
+///   Hosting URL, xác minh `/api/health` rồi lưu bền vững vào `SharedPreferences`.
 class ApiService {
   static const _definedUrl = String.fromEnvironment('API_BASE_URL');
+  static const String customUrlPrefKey = 'hisuesl_custom_api_base_url';
 
   /// Optional test hook to override Firebase ID Token provider in unit tests.
   static Future<String?> Function()? tokenProviderOverride;
 
-  static String get baseUrl {
+  /// Optional test hook to override health probe HTTP check in unit tests.
+  static Future<bool> Function(String candidateUrl, Duration timeout)?
+      healthProbeOverride;
+
+  static String? _customSavedBaseUrl;
+  static String? _discoveredBaseUrl;
+  static bool _connectionInitialized = false;
+
+  /// Trả về URL gốc cấu hình tĩnh từ `--dart-define` hoặc `.env` (chưa áp dụng override/auto-discovery).
+  static String get configuredBaseUrl {
     final envUrl = dotenv.isInitialized ? dotenv.env['API_BASE_URL'] : null;
-    final url = (_definedUrl.isNotEmpty
+    final raw = (_definedUrl.isNotEmpty
             ? _definedUrl
-            : envUrl ?? 'http://10.0.2.2:8080/api/')
+            : envUrl ?? 'http://10.0.2.2/hisuesl_backend/api/')
         .trim();
+    return normalizeApiBaseUrl(raw);
+  }
+
+  /// Kiểm tra một URL có phải endpoint Hosting HTTPS công khai hay không (Tầng 1).
+  static bool isProductionHttpsUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.scheme.toLowerCase() != 'https' || !uri.hasAuthority) {
+      return false;
+    }
+    final host = uri.host.toLowerCase();
+    if (host.isEmpty ||
+        host == 'localhost' ||
+        host == '::1' ||
+        host.startsWith('127.') ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(host)) {
+      return false;
+    }
+    return true;
+  }
+
+  /// `true` khi cấu hình tĩnh đã trỏ thẳng lên Hosting HTTPS công khai.
+  static bool get isProductionConfigured {
+    try {
+      return isProductionHttpsUrl(configuredBaseUrl);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static String? get customSavedBaseUrl => _customSavedBaseUrl;
+  static String? get discoveredBaseUrl => _discoveredBaseUrl;
+
+  /// Chuẩn hóa và xác thực nghiêm ngặt một API Base URL (dùng cho `.env` & `--dart-define`).
+  static String normalizeApiBaseUrl(String raw) {
+    final url = raw.trim();
     final uri = Uri.tryParse(url);
     if (uri == null ||
         !uri.hasAuthority ||
-        !const ['http', 'https'].contains(uri.scheme) ||
+        !const ['http', 'https'].contains(uri.scheme.toLowerCase()) ||
         uri.hasQuery ||
         uri.hasFragment) {
       throw const FormatException('API_BASE_URL must be an HTTP(S) API URL');
     }
     return url.endsWith('/') ? url : '$url/';
+  }
+
+  /// Chuẩn hóa thân thiện cho URL người dùng gõ tay trong hộp thoại "Cấu hình máy chủ" (Tầng 3):
+  /// - Cho phép gõ tắt IP LAN (vd `192.168.1.15` -> `http://192.168.1.15/hisuesl_backend/api/`),
+  /// - Cho phép gõ gốc thư mục backend (vd `http://192.168.1.15/hisuesl_backend` -> `.../api/`),
+  /// - Hoặc domain HTTPS đầy đủ (vd `https://hisuesl.id.vn` -> `https://hisuesl.id.vn/api/`).
+  static String normalizeUserInputUrl(String raw) {
+    var input = raw.trim();
+    if (input.isEmpty) {
+      throw const FormatException('Vui lòng nhập địa chỉ máy chủ.');
+    }
+
+    // Nếu người dùng gõ trần IP / host chưa có http:// hoặc https://
+    if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(input)) {
+      final isLocalIpOrHost =
+          RegExp(r'^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?(/.*)?$',
+                  caseSensitive: false)
+              .hasMatch(input);
+      input = '${isLocalIpOrHost ? 'http' : 'https'}://$input';
+    }
+
+    final uri = Uri.tryParse(input);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.trim().isEmpty ||
+        !const ['http', 'https'].contains(uri.scheme.toLowerCase()) ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw const FormatException(
+        'Địa chỉ máy chủ chưa đúng định dạng (ví dụ: http://192.168.1.10/hisuesl_backend/api/).',
+      );
+    }
+
+    var normalized = input.endsWith('/') ? input : '$input/';
+    final path = uri.path.trim();
+    final isBareHost = path.isEmpty || path == '/';
+
+    if (isBareHost) {
+      if (isProductionHttpsUrl(normalized)) {
+        normalized = '${normalized}api/';
+      } else {
+        normalized = '${normalized}hisuesl_backend/api/';
+      }
+    } else if (!normalized.toLowerCase().endsWith('/api/')) {
+      normalized = '${normalized}api/';
+    }
+
+    return normalizeApiBaseUrl(normalized);
+  }
+
+  static String get baseUrl {
+    // Ưu tiên Tầng 3 nếu người dùng chủ động lưu máy chủ tùy chỉnh
+    if (_customSavedBaseUrl != null && _customSavedBaseUrl!.isNotEmpty) {
+      return _customSavedBaseUrl!;
+    }
+    // Ưu tiên Tầng 1 nếu đã cấu hình Hosting HTTPS công khai
+    final configured = configuredBaseUrl;
+    if (isProductionHttpsUrl(configured)) {
+      return configured;
+    }
+    // Ưu tiên Tầng 2 nếu đã dò được máy chủ Local hoạt động
+    if (_discoveredBaseUrl != null && _discoveredBaseUrl!.isNotEmpty) {
+      return _discoveredBaseUrl!;
+    }
+    return configured;
+  }
+
+  /// Danh sách các địa chỉ Local chuẩn cần ping song song ở Tầng 2 (không trùng lặp).
+  static List<String> localCandidateUrls({
+    String? configuredUrl,
+    String? savedUrl,
+  }) {
+    final rawList = <String>[
+      if (savedUrl != null && savedUrl.trim().isNotEmpty) savedUrl,
+      if (configuredUrl != null && configuredUrl.trim().isNotEmpty)
+        configuredUrl,
+      'http://127.0.0.1:8080/hisuesl_backend/api/',
+      'http://172.16.0.1/hisuesl_backend/api/',
+      'http://10.0.2.2/hisuesl_backend/api/',
+      'http://10.0.2.2:8080/hisuesl_backend/api/',
+      'http://localhost/hisuesl_backend/api/',
+      'http://127.0.0.1/hisuesl_backend/api/',
+      'http://127.0.0.1:8080/api/',
+    ];
+
+    final seen = <String>{};
+    final result = <String>[];
+    for (final raw in rawList) {
+      try {
+        final norm = normalizeApiBaseUrl(raw);
+        if (seen.add(norm)) result.add(norm);
+      } catch (_) {}
+    }
+    return result;
+  }
+
+  /// Kiểm tra một địa chỉ API có phản hồi `GET /health` -> `{"status":"ok","database":"connected"}` hay không.
+  static Future<bool> probeHealth(
+    String candidateApiBaseUrl, {
+    Duration timeout = const Duration(milliseconds: 1800),
+  }) async {
+    String normalized;
+    try {
+      normalized = normalizeApiBaseUrl(candidateApiBaseUrl);
+    } catch (_) {
+      return false;
+    }
+
+    if (healthProbeOverride != null) {
+      return healthProbeOverride!(normalized, timeout);
+    }
+
+    try {
+      final res = await http
+          .get(
+            Uri.parse('${normalized}health'),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(timeout);
+      if (res.statusCode != 200) return false;
+      final decoded = _tryDecodeJson(res.bodyBytes);
+      return decoded is Map<String, dynamic> &&
+          decoded['status'] == 'ok' &&
+          decoded['database'] == 'connected';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Khởi tạo kết nối 3 tầng lúc mở App:
+  /// - Đọc URL tùy chỉnh đã lưu trong `SharedPreferences` (nếu có).
+  /// - Nếu Tầng 1 là Production HTTPS (và không có override tùy chỉnh) -> dùng thẳng, bỏ qua dò local.
+  /// - Ngược lại chạy Tầng 2 ping song song `/api/health` và khóa ngay endpoint đầu tiên khỏe mạnh.
+  static Future<String> initializeConnection({
+    Duration probeTimeout = const Duration(milliseconds: 1800),
+    bool forceRediscover = false,
+  }) async {
+    if (_connectionInitialized && !forceRediscover) {
+      return baseUrl;
+    }
+
+    // 1. Tải URL tùy chỉnh (Tầng 3) nếu người dùng từng cấu hình tay
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(customUrlPrefKey);
+      if (saved != null && saved.trim().isNotEmpty) {
+        _customSavedBaseUrl = normalizeApiBaseUrl(saved);
+      } else {
+        _customSavedBaseUrl = null;
+      }
+    } catch (_) {}
+
+    // 2. Nếu có URL tùy chỉnh và khỏe -> dùng ngay
+    if (_customSavedBaseUrl != null) {
+      if (isProductionHttpsUrl(_customSavedBaseUrl!) ||
+          await probeHealth(_customSavedBaseUrl!, timeout: probeTimeout)) {
+        _connectionInitialized = true;
+        if (kDebugMode) {
+          debugPrint('[Learning API] Active (Tier 3 saved): $_customSavedBaseUrl');
+        }
+        return _customSavedBaseUrl!;
+      }
+      // URL tùy chỉnh cũ không phản hồi (vd đổi mạng Wi-Fi LAN) -> tạm dò lại Local tự động
+    }
+
+    // 3. Tầng 1: Production HTTPS công khai -> bỏ qua hoàn toàn bước dò Local
+    final configured = configuredBaseUrl;
+    if (_customSavedBaseUrl == null && isProductionHttpsUrl(configured)) {
+      _connectionInitialized = true;
+      if (kDebugMode) {
+        debugPrint('[Learning API] Active (Tier 1 production): $configured');
+      }
+      return configured;
+    }
+
+    // 4. Tầng 2: Dò song song các cầu nối Local chuẩn
+    final found = await discoverLocalBackend(probeTimeout: probeTimeout);
+    _connectionInitialized = true;
+    if (found != null) {
+      if (kDebugMode) {
+        debugPrint('[Learning API] Active (Tier 2 auto-discovered): $found');
+      }
+      return found;
+    }
+
+    if (kDebugMode) {
+      debugPrint('[Learning API] Fallback configured URL: $baseUrl');
+    }
+    return baseUrl;
+  }
+
+  /// Ping song song toàn bộ ứng viên Local và trả về ngay endpoint đầu tiên phản hồi khỏe mạnh
+  /// (không phải chờ các IP không liên quan hết timeout).
+  static Future<String?> discoverLocalBackend({
+    List<String>? customCandidates,
+    Duration probeTimeout = const Duration(milliseconds: 1800),
+  }) async {
+    String? configured;
+    try {
+      configured = configuredBaseUrl;
+    } catch (_) {}
+
+    final candidates = customCandidates ??
+        localCandidateUrls(
+          configuredUrl: configured,
+          savedUrl: _customSavedBaseUrl,
+        );
+    if (candidates.isEmpty) return null;
+
+    final completer = Completer<String?>();
+    int remaining = candidates.length;
+
+    for (final candidate in candidates) {
+      probeHealth(candidate, timeout: probeTimeout).then((ok) {
+        if (ok && !completer.isCompleted) {
+          _discoveredBaseUrl = candidate;
+          // Nếu đang bị kẹt URL tùy chỉnh cũ không nối được thì ưu tiên URL mới dò thấy
+          if (_customSavedBaseUrl != null && _customSavedBaseUrl != candidate) {
+            _customSavedBaseUrl = null;
+          }
+          completer.complete(candidate);
+          return;
+        }
+        remaining--;
+        if (remaining <= 0 && !completer.isCompleted) {
+          completer.complete(null);
+        }
+      });
+    }
+
+    return completer.future;
+  }
+
+  /// Lưu URL máy chủ tùy chỉnh vào `SharedPreferences` (Tầng 3).
+  static Future<String> saveCustomBaseUrl(String rawUrl) async {
+    final normalized = normalizeUserInputUrl(rawUrl);
+    _customSavedBaseUrl = normalized;
+    _discoveredBaseUrl = normalized;
+    _connectionInitialized = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(customUrlPrefKey, normalized);
+    } catch (_) {}
+    return normalized;
+  }
+
+  /// Xóa URL tùy chỉnh để quay về cấu hình mặc định (`.env` / tự động dò Local).
+  static Future<void> clearCustomBaseUrl() async {
+    _customSavedBaseUrl = null;
+    _discoveredBaseUrl = null;
+    _connectionInitialized = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(customUrlPrefKey);
+    } catch (_) {}
+  }
+
+  @visibleForTesting
+  static void resetRuntimeStateForTest() {
+    _customSavedBaseUrl = null;
+    _discoveredBaseUrl = null;
+    _connectionInitialized = false;
+    healthProbeOverride = null;
+    tokenProviderOverride = null;
   }
 
   /// Resolves relative media paths (e.g. `uploads/avatars/abc.jpg?v=123`) against backend root.

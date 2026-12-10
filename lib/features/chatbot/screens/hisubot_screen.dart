@@ -332,6 +332,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
         'history': historyPayload,
         'mode': _activeMode.storageKey,
         'topic_id': _activeMode.topicId,
+        'cefr_level': _userData?.levelTag,
         'learned_units': _userData?.learnedUnits ?? const [],
         'stream': true,
       },

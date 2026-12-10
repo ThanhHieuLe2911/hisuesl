@@ -24,10 +24,14 @@ abstract class SpeechRecognizerAdapter {
 }
 
 /// Triển khai thực tế dùng gói `speech_to_text` miễn phí trên Android/iOS.
+///
+/// Lưu ý tương thích Android 13–16 (HyperOS / OneUI / GoogleTTSRecognitionService):
+/// - KHÔNG gọi `_speech.locales()` lúc khởi tạo vì `ACTION_GET_LANGUAGE_DETAILS`
+///   thường treo vô hạn trên `com.google.android.tts` (targetSdk 35/36).
+/// - Luôn gắn lại `statusListener` và `errorListener` trên singleton `SpeechToText`
+///   mỗi khi mở thẻ mới để tránh mất sự kiện khi chuyển thẻ Flashcard / Quiz.
 class DeviceSpeechRecognizerAdapter implements SpeechRecognizerAdapter {
   final SpeechToText _speech = SpeechToText();
-  bool _initialized = false;
-  String _resolvedLocale = 'en_US';
 
   @override
   bool get isListening => _speech.isListening;
@@ -57,34 +61,23 @@ class DeviceSpeechRecognizerAdapter implements SpeechRecognizerAdapter {
     void Function(String status)? onStatus,
     void Function(String errorMessage)? onError,
   }) async {
-    if (_initialized && _speech.isAvailable) return true;
     try {
-      final available = await _speech.initialize(
-        onStatus: (status) => onStatus?.call(status),
-        onError: (err) => onError?.call(friendlyErrorMessage(err.errorMsg)),
-        debugLogging: kDebugMode,
-      );
-      _initialized = available;
-      if (available) {
-        try {
-          final locales = await _speech.locales();
-          final hasEnUs = locales.any(
-            (l) => l.localeId.toLowerCase().replaceAll('-', '_') == 'en_us',
-          );
-          if (hasEnUs) {
-            _resolvedLocale = 'en_US';
-          } else {
-            final anyEn = locales.where(
-              (l) => l.localeId.toLowerCase().startsWith('en'),
-            );
-            if (anyEn.isNotEmpty) {
-              _resolvedLocale = anyEn.first.localeId;
-            }
-          }
-        } catch (_) {
-          _resolvedLocale = 'en_US';
-        }
+      // Nếu singleton đã sẵn sàng từ lần trước -> chỉ cập nhật listener của thẻ hiện tại
+      if (_speech.isAvailable) {
+        _speech.statusListener = (status) => onStatus?.call(status);
+        _speech.errorListener =
+            (err) => onError?.call(friendlyErrorMessage(err.errorMsg));
+        return true;
       }
+
+      final available = await _speech
+          .initialize(
+            onStatus: (status) => onStatus?.call(status),
+            onError: (err) =>
+                onError?.call(friendlyErrorMessage(err.errorMsg)),
+            debugLogging: kDebugMode,
+          )
+          .timeout(const Duration(seconds: 6), onTimeout: () => false);
       return available;
     } on MissingPluginException {
       return false;
@@ -102,13 +95,12 @@ class DeviceSpeechRecognizerAdapter implements SpeechRecognizerAdapter {
     Duration listenFor = const Duration(seconds: 12),
     Duration pauseFor = const Duration(seconds: 3),
   }) async {
-    final targetLocale = localeId == 'en_US' ? _resolvedLocale : localeId;
     await _speech.listen(
       onResult: (result) {
         onResult(result.recognizedWords, result.finalResult);
       },
       listenOptions: SpeechListenOptions(
-        localeId: targetLocale,
+        localeId: localeId,
         listenFor: listenFor,
         pauseFor: pauseFor,
         partialResults: true,

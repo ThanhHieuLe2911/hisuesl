@@ -1,10 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/models/cefr_level.dart';
+import '../../../widgets/server_config_dialog.dart';
 import '../../auth/screens/onboarding_screen.dart';
 import '../models/topic_model.dart';
 import '../models/unit_progress.dart';
+import '../services/api_service.dart';
 import '../services/progress_service.dart';
 import '../services/topic_service.dart';
 
@@ -85,6 +88,7 @@ class _LevelTopicsViewState extends State<LevelTopicsView> {
           progressService:
               ProgressService(firestore: _db, userId: () => _user!.uid),
           topicService: widget.topicService ?? TopicService(),
+          allowAutoDiscoverOnRetry: widget.topicService == null,
         );
       },
     );
@@ -98,9 +102,11 @@ class _LevelContent extends StatefulWidget {
       required this.builder,
       required this.progressService,
       required this.topicService,
-      required this.withVocabulary});
+      required this.withVocabulary,
+      this.allowAutoDiscoverOnRetry = true});
   final String level;
   final bool withVocabulary;
+  final bool allowAutoDiscoverOnRetry;
   final LevelTopicsBuilder builder;
   final ProgressService progressService;
   final TopicService topicService;
@@ -114,24 +120,64 @@ class _LevelContentState extends State<_LevelContent> {
   Future<List<TopicModel>> _load() => widget.topicService
       .getTopics(level: widget.level, withVocabulary: widget.withVocabulary);
 
+  Future<List<TopicModel>> _retryWithAutoDiscover() async {
+    if (widget.allowAutoDiscoverOnRetry && !ApiService.isProductionConfigured) {
+      await ApiService.discoverLocalBackend();
+    }
+    return _load();
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<List<TopicModel>>(
         future: _topics,
         builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done)
+          if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
-          if (snapshot.hasError)
+          }
+          if (snapshot.hasError) {
+            final showServerConfig =
+                kDebugMode || !ApiService.isProductionConfigured;
             return Center(
-                child: TextButton(
-              onPressed: () {
-                setState(() {
-                  _topics = _load();
-                });
-              },
-              child: const Text('Không tải được học liệu. Nhấn để thử lại.'),
-            ));
-          if (snapshot.data!.isEmpty)
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _topics = _retryWithAutoDiscover();
+                        });
+                      },
+                      child: const Text(
+                        'Không tải được học liệu. Nhấn để thử lại.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    if (showServerConfig) ...[
+                      const SizedBox(height: 6),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final changed =
+                              await ServerConfigDialog.show(context);
+                          if (changed == true && mounted) {
+                            setState(() {
+                              _topics = _load();
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.dns_rounded, size: 18),
+                        label: const Text('Cấu hình máy chủ'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }
+          if (snapshot.data!.isEmpty) {
             return const Center(child: Text('Chưa có chủ đề phù hợp.'));
+          }
           return StreamBuilder<Map<int, UnitProgress>>(
             stream: _progress,
             builder: (context, progress) {

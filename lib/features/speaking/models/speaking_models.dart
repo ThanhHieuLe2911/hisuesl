@@ -1,6 +1,7 @@
 /// Một thử thách luyện nói (từ đơn hoặc câu tiếng Anh chuẩn).
 class SpeakingChallenge {
   final String id;
+  final String? vocabId;
   final String targetText;
   final String? pronunciation;
   final String? meaning;
@@ -9,6 +10,7 @@ class SpeakingChallenge {
 
   const SpeakingChallenge({
     required this.id,
+    this.vocabId,
     required this.targetText,
     this.pronunciation,
     this.meaning,

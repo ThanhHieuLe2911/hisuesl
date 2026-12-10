@@ -65,19 +65,26 @@ class _QuizScreenState extends State<QuizScreen> {
   bool _outOfHeartsOnEntry = false;
   String? _loadError;
 
+  static const int _maxSpeakingAttempts = 2;
+
   int _currentQuestionIndex = 0;
   int _hearts = 0;
   int _score = 0;
   int _correctCount = 0;
+  int _gradedTotalCount = 0;
+  bool _quizPassed = false;
   int _speakingTotalCount = 0;
   int _speakingPassedCount = 0;
+  int _speakingFailedCount = 0;
   int _speakingSkippedCount = 0;
+  int _speakingAttemptsUsed = 0;
+  bool _speakingStepResolved = false;
   bool _speakingPassedForStep = false;
+  PronunciationEvaluation? _lastSpeakingEval;
   bool _savingResult = false;
   bool _checkingAnswer = false;
   bool _forfeitRecorded = false;
-  late final String _attemptId =
-      FirebaseFirestore.instance.collection('quizAttemptIds').doc().id;
+  late final String _attemptId = _quizService.generateAttemptId();
   int _streak = 0;
   int _maxStreak = 0;
 
@@ -194,10 +201,16 @@ class _QuizScreenState extends State<QuizScreen> {
         _wrongAnswers = [];
         _score = 0;
         _correctCount = 0;
+        _gradedTotalCount = 0;
+        _quizPassed = false;
         _speakingTotalCount = speakingCount;
         _speakingPassedCount = 0;
+        _speakingFailedCount = 0;
         _speakingSkippedCount = 0;
+        _speakingAttemptsUsed = 0;
+        _speakingStepResolved = false;
         _speakingPassedForStep = false;
+        _lastSpeakingEval = null;
         _streak = 0;
         _maxStreak = 0;
         _isLoading = false;
@@ -215,17 +228,11 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Future<void> _refreshHeartData() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-      if (doc.exists && mounted) {
-        setState(() {
-          _hearts = doc.data()?['hearts'] ?? 0;
-        });
-      }
+    final hearts = await _quizService.getCurrentHearts();
+    if (hearts != null && mounted) {
+      setState(() {
+        _hearts = hearts;
+      });
     }
   }
 
@@ -234,7 +241,10 @@ class _QuizScreenState extends State<QuizScreen> {
 
     final step = _steps[_currentQuestionIndex];
     _isChecked = false;
+    _speakingAttemptsUsed = 0;
+    _speakingStepResolved = false;
     _speakingPassedForStep = false;
+    _lastSpeakingEval = null;
     _selectedAnswer = null;
     _pendingStreakMilestone = null;
     _typeController.clear();
@@ -251,22 +261,188 @@ class _QuizScreenState extends State<QuizScreen> {
     }
   }
 
+  String _buildSpeakingExplanation(SpeakingChallenge challenge) {
+    final ipa = challenge.pronunciation?.trim() ?? '';
+    final meaning = challenge.meaning?.trim() ?? '';
+    final ipaText = ipa.isNotEmpty ? ' ($ipa)' : '';
+    if (meaning.isNotEmpty) {
+      return '${challenge.focusWord ?? challenge.targetText}$ipaText: $meaning.';
+    }
+    return ipa.isNotEmpty ? 'Phiên âm chuẩn: $ipa.' : '';
+  }
+
   Future<void> _onSpeakingEvaluated(PronunciationEvaluation eval) async {
-    if (!eval.passed || _speakingPassedForStep) return;
+    if (_speakingStepResolved) return;
+    final challenge = _steps[_currentQuestionIndex].speaking;
+    if (challenge == null) return;
+
+    if (_hearts <= 0) {
+      _showOutOfHeartsDialog();
+      return;
+    }
+
+    if (eval.passed) {
+      _submittedAnswers.add({
+        'question_id': challenge.id,
+        'answer': eval.spokenText,
+      });
+
+      setState(() {
+        _speakingStepResolved = true;
+        _speakingPassedForStep = true;
+        _speakingPassedCount++;
+        _gradedTotalCount++;
+        _correctCount++;
+        _streak++;
+        if (_streak > _maxStreak) _maxStreak = _streak;
+
+        int multiplier = 1;
+        if (_streak >= 10) {
+          multiplier = 10;
+        } else if (_streak >= 5) {
+          multiplier = 5;
+        } else if (_streak >= 3) {
+          multiplier = 3;
+        }
+        _score += 10 * multiplier;
+
+        if (_streak == 3 || _streak == 5 || _streak == 10) {
+          _pendingStreakMilestone = _streak;
+        }
+      });
+
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getBool('isSoundEnabled') ?? true) {
+          _soundService.playCorrect();
+        }
+      } catch (_) {}
+
+      if (!mounted) return;
+      _showResultSheet(
+        true,
+        "Phát âm chuẩn!",
+        "${challenge.targetText} (${eval.percentage}%)",
+        explanation: _buildSpeakingExplanation(challenge),
+      );
+      return;
+    }
+
+    // Phát âm chưa đạt: tăng số lượt đã thử (tối đa 2 lượt)
+    final nextAttempts = _speakingAttemptsUsed + 1;
     setState(() {
-      _speakingPassedForStep = true;
-      _speakingPassedCount++;
+      _speakingAttemptsUsed = nextAttempts;
+      _lastSpeakingEval = eval;
     });
+
+    if (nextAttempts >= _maxSpeakingAttempts) {
+      await _finalizeSpeakingFailure(challenge, eval);
+    }
+  }
+
+  Future<void> _finalizeSpeakingFailure(
+    SpeakingChallenge challenge,
+    PronunciationEvaluation? eval,
+  ) async {
+    if (_speakingStepResolved) return;
+    final explanation = _buildSpeakingExplanation(challenge);
+    final spoken = eval?.spokenText.trim() ?? '';
+    final spokenDisplay = spoken.isNotEmpty
+        ? '"$spoken" (${eval!.percentage}%)'
+        : 'Chưa phát âm đạt';
+
+    _submittedAnswers.add({
+      'question_id': challenge.id,
+      'answer': spoken,
+    });
+
+    setState(() {
+      _speakingStepResolved = true;
+      _speakingPassedForStep = false;
+      _speakingFailedCount++;
+      _gradedTotalCount++;
+      _streak = 0;
+      if (_hearts > 0) {
+        _hearts--;
+      }
+      _wrongAnswers.add({
+        'question': challenge.isSentence
+            ? 'Đọc câu: ${challenge.targetText}'
+            : 'Đọc từ: ${challenge.targetText}',
+        'userAnswer': spokenDisplay,
+        'correctAnswer': challenge.pronunciation != null
+            ? '${challenge.targetText} ${challenge.pronunciation}'
+            : challenge.targetText,
+        'explanation': explanation,
+        'isSpeaking': true,
+        'isSkippedSpeaking': false,
+      });
+    });
+
+    try {
+      await _quizService.deductHeart();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Chưa đồng bộ được tim. Kiểm tra kết nối.')));
+      }
+    }
+
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool('isSoundEnabled') ?? true) {
-        _soundService.playCorrect();
+        _soundService.playWrong();
       }
     } catch (_) {}
+
+    if (!mounted) return;
+    final sheetExplanation = explanation.isNotEmpty
+        ? '$explanation Đã lưu vào mục Ôn lại câu sai.'
+        : 'Đã lưu từ/câu này vào mục Ôn lại câu sai để bạn luyện lại.';
+    _showResultSheet(
+      false,
+      "Chưa đạt phát âm!",
+      "Cần đọc: ${challenge.targetText}",
+      explanation: sheetExplanation,
+    );
   }
 
-  void _skipSpeakingStep() {
-    _speakingSkippedCount++;
+  Future<void> _skipSpeakingStep() async {
+    if (_speakingStepResolved) return;
+    final challenge = _steps[_currentQuestionIndex].speaking;
+    if (challenge == null) return;
+
+    // Nếu đã thử đọc và chưa đạt lần 1 mà bấm bỏ qua -> tính sai, trừ 1 tim & lưu ôn lại
+    if (_speakingAttemptsUsed > 0) {
+      await _finalizeSpeakingFailure(challenge, _lastSpeakingEval);
+      return;
+    }
+
+    // Chưa tiện nói (chưa bấm đọc lần nào) -> không trừ tim, không trừ điểm,
+    // nhưng vẫn lưu vào danh sách cần ôn phát âm sau khi kết thúc bài kiểm tra.
+    _submittedAnswers.add({
+      'question_id': challenge.id,
+      'answer': '',
+      'skipped': true,
+    });
+
+    setState(() {
+      _speakingStepResolved = true;
+      _speakingSkippedCount++;
+      _wrongAnswers.add({
+        'question': challenge.isSentence
+            ? 'Đọc câu: ${challenge.targetText}'
+            : 'Đọc từ: ${challenge.targetText}',
+        'userAnswer': 'Chưa tiện nói (Đã bỏ qua)',
+        'correctAnswer': challenge.pronunciation != null
+            ? '${challenge.targetText} ${challenge.pronunciation}'
+            : challenge.targetText,
+        'explanation': _buildSpeakingExplanation(challenge),
+        'isSpeaking': true,
+        'isSkippedSpeaking': true,
+      });
+    });
+
     _moveToNextQuestion();
   }
 
@@ -325,6 +501,7 @@ class _QuizScreenState extends State<QuizScreen> {
     setState(() {
       _isChecked = true;
       _checkingAnswer = false;
+      _gradedTotalCount++;
       if (isCorrect) {
         _correctCount++;
         _streak++;
@@ -446,13 +623,20 @@ class _QuizScreenState extends State<QuizScreen> {
                 itemCount: _wrongAnswers.length,
                 itemBuilder: (ctx, index) {
                   final item = _wrongAnswers[index];
+                  final bool isSpeaking = item['isSpeaking'] == true;
+                  final bool isSkippedSpeaking =
+                      item['isSkippedSpeaking'] == true;
                   return Container(
                     margin: const EdgeInsets.only(bottom: 16),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.grey.shade200),
+                      border: Border.all(
+                        color: isSkippedSpeaking
+                            ? Colors.teal.shade200
+                            : Colors.grey.shade200,
+                      ),
                       boxShadow: [
                         BoxShadow(
                             color: Colors.black.withOpacity(0.03),
@@ -463,7 +647,33 @@ class _QuizScreenState extends State<QuizScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text("Câu hỏi:",
+                        if (isSpeaking) ...[
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: isSkippedSpeaking
+                                  ? Colors.teal.shade50
+                                  : Colors.indigo.shade50,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              isSkippedSpeaking
+                                  ? 'Chưa tiện nói • Đã lưu ôn phát âm'
+                                  : 'Luyện phát âm • Đã lưu ôn lại',
+                              style: GoogleFonts.dongle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: isSkippedSpeaking
+                                    ? Colors.teal.shade800
+                                    : Colors.indigo.shade700,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ],
+                        Text(isSpeaking ? "Câu luyện nói:" : "Câu hỏi:",
                             style: GoogleFonts.dongle(
                                 fontSize: 22,
                                 color: Colors.grey[600],
@@ -481,14 +691,25 @@ class _QuizScreenState extends State<QuizScreen> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.close,
-                                color: Colors.red, size: 20),
+                            Icon(
+                              isSkippedSpeaking
+                                  ? Icons.volume_off_rounded
+                                  : Icons.close,
+                              color: isSkippedSpeaking
+                                  ? Colors.teal.shade700
+                                  : Colors.red,
+                              size: 20,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: RichText(
                                 text: TextSpan(children: [
                                   TextSpan(
-                                      text: "Bạn chọn: ",
+                                      text: isSkippedSpeaking
+                                          ? "Trạng thái: "
+                                          : (isSpeaking
+                                              ? "Bạn đọc: "
+                                              : "Bạn chọn: "),
                                       style: GoogleFonts.dongle(
                                           fontSize: 24,
                                           color: Colors.grey[600])),
@@ -496,7 +717,9 @@ class _QuizScreenState extends State<QuizScreen> {
                                       text: "${item['userAnswer']}",
                                       style: GoogleFonts.dongle(
                                           fontSize: 24,
-                                          color: Colors.red,
+                                          color: isSkippedSpeaking
+                                              ? Colors.teal.shade800
+                                              : Colors.red,
                                           fontWeight: FontWeight.bold)),
                                 ]),
                               ),
@@ -511,20 +734,15 @@ class _QuizScreenState extends State<QuizScreen> {
                                 color: Colors.green, size: 20),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: RichText(
-                                text: TextSpan(children: [
-                                  TextSpan(
-                                      text: "Đáp án đúng: ",
-                                      style: GoogleFonts.dongle(
-                                          fontSize: 24,
-                                          color: Colors.grey[600])),
-                                  TextSpan(
-                                      text: "${item['correctAnswer']}",
-                                      style: GoogleFonts.dongle(
-                                          fontSize: 24,
-                                          color: Colors.green,
-                                          fontWeight: FontWeight.bold)),
-                                ]),
+                              child: IpaText.rich(
+                                "${isSpeaking ? 'Cần đọc: ' : 'Đáp án đúng: '}${item['correctAnswer']}",
+                                baseStyle: GoogleFonts.dongle(
+                                  fontSize: 24,
+                                  color: Colors.green.shade700,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.15,
+                                ),
+                                ipaColor: Colors.blueGrey.shade700,
                               ),
                             ),
                           ],
@@ -894,13 +1112,15 @@ class _QuizScreenState extends State<QuizScreen> {
   Future<void> _finishQuiz() async {
     if (_savingResult) return;
     _savingResult = true;
+    final int localTotal =
+        _gradedTotalCount > 0 ? _gradedTotalCount : _questions.length;
     try {
       final serverResult = await _quizService.finishQuiz(
         _score,
         widget.unitId,
         level: widget.level,
         correctCount: _correctCount,
-        totalQuestions: _questions.length,
+        totalQuestions: localTotal,
         attemptId: _attemptId,
         submittedAnswers: _submittedAnswers,
       );
@@ -908,6 +1128,8 @@ class _QuizScreenState extends State<QuizScreen> {
         setState(() {
           _score = serverResult.pointsEarned;
           _correctCount = serverResult.correctCount;
+          _gradedTotalCount = serverResult.totalQuestions;
+          _quizPassed = serverResult.passed;
           if (serverResult.maxStreak > _maxStreak) {
             _maxStreak = serverResult.maxStreak;
           }
@@ -969,7 +1191,7 @@ class _QuizScreenState extends State<QuizScreen> {
                   size: 80, color: Colors.amber),
               const SizedBox(height: 10),
               Text(
-                  _correctCount / _questions.length >= 0.7
+                  _quizPassed
                       ? "ĐẠT • ${widget.level}"
                       : "CẦN ÔN THÊM • ${widget.level}",
                   style: GoogleFonts.dongle(
@@ -982,8 +1204,10 @@ class _QuizScreenState extends State<QuizScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   Expanded(
-                    child: _buildResultStat("Đúng",
-                        "$_correctCount/${_questions.length}", Colors.blue),
+                    child: _buildResultStat(
+                        "Đúng",
+                        "$_correctCount/${_gradedTotalCount > 0 ? _gradedTotalCount : _questions.length}",
+                        Colors.blue),
                   ),
                   Expanded(
                     child: _buildResultStat("Điểm", "+$_score", Colors.green),
@@ -996,53 +1220,58 @@ class _QuizScreenState extends State<QuizScreen> {
               ),
               if (_speakingTotalCount > 0) ...[
                 const SizedBox(height: 12),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: _speakingPassedCount > 0
-                        ? Colors.teal.shade50
-                        : Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
+                Builder(builder: (_) {
+                  final savedSpeaking =
+                      _speakingFailedCount + _speakingSkippedCount;
+                  final String summaryText = savedSpeaking == 0
+                      ? 'Luyện nói đạt: $_speakingPassedCount/$_speakingTotalCount câu'
+                      : (_speakingPassedCount > 0
+                          ? 'Luyện nói đạt $_speakingPassedCount/$_speakingTotalCount • $savedSpeaking câu cần ôn'
+                          : 'Đã lưu $savedSpeaking câu phát âm để ôn lại');
+                  return Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
                       color: _speakingPassedCount > 0
-                          ? Colors.teal.shade200
-                          : Colors.grey.shade300,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _speakingPassedCount > 0
-                            ? Icons.mic_rounded
-                            : Icons.volume_off_rounded,
-                        size: 18,
+                          ? Colors.teal.shade50
+                          : Colors.orange.shade50,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
                         color: _speakingPassedCount > 0
-                            ? Colors.teal.shade700
-                            : Colors.grey.shade600,
+                            ? Colors.teal.shade200
+                            : Colors.orange.shade200,
                       ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
                           _speakingPassedCount > 0
-                              ? 'Luyện nói đạt: $_speakingPassedCount/$_speakingTotalCount câu'
-                              : (_speakingSkippedCount > 0
-                                  ? 'Đã bỏ qua phần nói hôm nay'
-                                  : 'Chưa hoàn thành phần nói'),
-                          style: GoogleFonts.dongle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: _speakingPassedCount > 0
-                                ? Colors.teal.shade800
-                                : Colors.grey.shade700,
-                            height: 1.0,
+                              ? Icons.mic_rounded
+                              : Icons.record_voice_over_rounded,
+                          size: 18,
+                          color: _speakingPassedCount > 0
+                              ? Colors.teal.shade700
+                              : Colors.orange.shade800,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            summaryText,
+                            style: GoogleFonts.dongle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: _speakingPassedCount > 0
+                                  ? Colors.teal.shade800
+                                  : Colors.orange.shade900,
+                              height: 1.05,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
+                      ],
+                    ),
+                  );
+                }),
               ],
               const SizedBox(height: 24),
               if (_wrongAnswers.isNotEmpty)
@@ -1057,11 +1286,20 @@ class _QuizScreenState extends State<QuizScreen> {
                         shape: const StadiumBorder(),
                       ),
                       onPressed: () => _showReviewMistakesSheet(),
-                      child: Text("XEM LẠI LỖI SAI (${_wrongAnswers.length})",
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _wrongAnswers.every(
+                                  (m) => m['isSkippedSpeaking'] == true)
+                              ? "XEM CÂU CẦN ÔN (${_wrongAnswers.length})"
+                              : "XEM LẠI LỖI SAI (${_wrongAnswers.length})",
+                          maxLines: 1,
                           style: GoogleFonts.dongle(
                               fontSize: 24,
                               color: Colors.red,
-                              fontWeight: FontWeight.bold)),
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1207,7 +1445,13 @@ class _QuizScreenState extends State<QuizScreen> {
                       onEvaluated: _onSpeakingEvaluated,
                       onSkip: _skipSpeakingStep,
                       showSkipButton: true,
-                      showNoHeartLossBadge: true,
+                      skipButtonLabel: _speakingAttemptsUsed > 0
+                          ? 'Chưa đọc được (Tính sai & tiếp tục)'
+                          : 'Hiện chưa tiện nói (Bỏ qua)',
+                      showNoHeartLossBadge: false,
+                      maxAttempts: _maxSpeakingAttempts,
+                      attemptsUsed: _speakingAttemptsUsed,
+                      isLocked: _speakingStepResolved,
                     ),
                   ] else if (currentQ != null) ...[
                     if (currentQ.type == QuestionType.listening)
@@ -1253,24 +1497,28 @@ class _QuizScreenState extends State<QuizScreen> {
               child: currentStep.isSpeaking
                   ? ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green,
+                        backgroundColor: _speakingPassedForStep
+                            ? Colors.green
+                            : AppColors.primary,
                         disabledBackgroundColor: Colors.grey.shade200,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16)),
-                        elevation: _speakingPassedForStep ? 4 : 0,
+                        elevation: _speakingStepResolved ? 4 : 0,
                       ),
                       onPressed:
-                          _speakingPassedForStep ? _moveToNextQuestion : null,
+                          _speakingStepResolved ? _moveToNextQuestion : null,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          _speakingPassedForStep
+                          _speakingStepResolved
                               ? "TIẾP TỤC"
-                              : "ĐỌC ĐẠT ≥75% ĐỂ TIẾP TỤC",
+                              : (_speakingAttemptsUsed == 0
+                                  ? "BẤM MICRO ĐỂ ĐỌC"
+                                  : "THỬ ĐỌC LẠI (CÒN ${_maxSpeakingAttempts - _speakingAttemptsUsed} LẦN)"),
                           maxLines: 1,
                           style: GoogleFonts.dongle(
-                            fontSize: _speakingPassedForStep ? 30 : 25,
-                            color: _speakingPassedForStep
+                            fontSize: _speakingStepResolved ? 30 : 25,
+                            color: _speakingStepResolved
                                 ? Colors.white
                                 : Colors.grey.shade500,
                             fontWeight: FontWeight.bold,
@@ -1437,64 +1685,72 @@ class _QuizScreenState extends State<QuizScreen> {
       context: context,
       isDismissible: false,
       enableDrag: false,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => PopScope(
         canPop: false,
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-              color: isCorrect ? Colors.green.shade50 : Colors.red.shade50,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24))),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+                color: isCorrect ? Colors.green.shade50 : Colors.red.shade50,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24))),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(isCorrect ? Icons.check_circle : Icons.cancel,
-                      color: color, size: 32),
-                  const SizedBox(width: 10),
-                  Text(title,
+                  Row(
+                    children: [
+                      Icon(isCorrect ? Icons.check_circle : Icons.cancel,
+                          color: color, size: 32),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(title,
+                            style: GoogleFonts.dongle(
+                                fontSize: 32,
+                                fontWeight: FontWeight.bold,
+                                color: color,
+                                height: 1.0)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(message,
                       style: GoogleFonts.dongle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.bold,
-                          color: color,
-                          height: 1.0)),
+                          fontSize: 24, color: color, height: 1.1)),
+                  if (explanation != null && explanation.trim().isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    IpaText.rich(
+                      explanation,
+                      baseStyle: GoogleFonts.dongle(
+                        fontSize: 22,
+                        color: Colors.black87,
+                        height: 1.2,
+                      ),
+                      ipaColor: Colors.blueGrey.shade800,
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: color, shape: const StadiumBorder()),
+                      onPressed: _handleContinue,
+                      child: Text("TIẾP TỤC",
+                          style: GoogleFonts.dongle(
+                              fontSize: 28,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold)),
+                    ),
+                  )
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(message,
-                  style: GoogleFonts.dongle(
-                      fontSize: 24, color: color, height: 1.1)),
-              if (explanation != null && explanation.trim().isNotEmpty) ...[
-                const SizedBox(height: 6),
-                IpaText.rich(
-                  explanation,
-                  baseStyle: GoogleFonts.dongle(
-                    fontSize: 22,
-                    color: Colors.black87,
-                    height: 1.2,
-                  ),
-                  ipaColor: Colors.blueGrey.shade800,
-                ),
-              ],
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: color, shape: const StadiumBorder()),
-                  onPressed: _handleContinue,
-                  child: Text("TIẾP TỤC",
-                      style: GoogleFonts.dongle(
-                          fontSize: 28,
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold)),
-                ),
-              )
-            ],
+            ),
           ),
         ),
       ),

@@ -17,12 +17,20 @@ final class FirebaseAuthService {
         $claims = self::verifyIdToken(trim($match[1]));
         $uid = (string) $claims['uid'];
 
-        // Check if admin locked this learner
-        $stmt = $db->prepare('SELECT is_locked FROM app_users WHERE uid = ?');
+        // Check lock status & enrich verified claims with synced learner profile from MySQL
+        $stmt = $db->prepare('SELECT is_locked, display_name, cefr_level FROM app_users WHERE uid = ?');
         $stmt->execute([$uid]);
         $row = $stmt->fetch();
         if ($row && (int) $row['is_locked'] === 1) {
             throw new RuntimeException('Tài khoản của bạn đã bị quản trị viên tạm khóa.', 403);
+        }
+        if ($row) {
+            if (trim((string) ($row['display_name'] ?? '')) !== '') {
+                $claims['name'] = trim((string) $row['display_name']);
+            }
+            if (trim((string) ($row['cefr_level'] ?? '')) !== '') {
+                $claims['cefr_level'] = strtoupper(trim((string) $row['cefr_level']));
+            }
         }
         return $claims;
     }

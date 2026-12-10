@@ -7,11 +7,11 @@ import '../models/speaking_models.dart';
 import '../services/pronunciation_evaluator.dart';
 import '../services/speech_service.dart';
 
-/// Thẻ luyện nói dùng chung cho cả màn Quiz và Flashcard:
+/// Thẻ luyện nói dùng chung cho Quiz, Flashcard và Ôn lại câu sai:
 /// - Nghe giọng đọc mẫu tốc độ thường / chậm.
 /// - Thu âm miễn phí qua `speech_to_text`, hiển thị lời đọc trực tiếp.
-/// - Tô màu từng từ (xanh lá = đạt, đỏ = cần đọc lại), chấm % theo ngưỡng >= 75%.
-/// - Hỗ trợ nút "Hiện chưa tiện nói (Bỏ qua)" khi dùng trong Quiz.
+/// - Tô màu từng từ (xanh lá = đạt, đỏ = cần đọc lại), phản hồi % gọn gàng.
+/// - Hỗ trợ giới hạn số lần thử (ví dụ tối đa 2 lần trong Quiz) và nút bỏ qua.
 class SpeakingPracticeCard extends StatefulWidget {
   final SpeakingChallenge challenge;
   final SpeechRecognizerAdapter? recognizer;
@@ -19,7 +19,11 @@ class SpeakingPracticeCard extends StatefulWidget {
   final void Function(PronunciationEvaluation evaluation)? onEvaluated;
   final VoidCallback? onSkip;
   final bool showSkipButton;
+  final String? skipButtonLabel;
   final bool showNoHeartLossBadge;
+  final int? maxAttempts;
+  final int attemptsUsed;
+  final bool isLocked;
 
   const SpeakingPracticeCard({
     super.key,
@@ -29,7 +33,11 @@ class SpeakingPracticeCard extends StatefulWidget {
     this.onEvaluated,
     this.onSkip,
     this.showSkipButton = false,
+    this.skipButtonLabel,
     this.showNoHeartLossBadge = false,
+    this.maxAttempts,
+    this.attemptsUsed = 0,
+    this.isLocked = false,
   });
 
   @override
@@ -91,7 +99,7 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
   }
 
   Future<void> _toggleListening() async {
-    if (_isInitializing) return;
+    if (_isInitializing || widget.isLocked) return;
 
     if (_isListening) {
       await _recognizer.stopListening();
@@ -109,30 +117,44 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
       _liveTranscript = '';
     });
 
-    final available = await _recognizer.initialize(
-      onStatus: (status) {
-        if (!mounted) return;
-        if (status == 'done' || status == 'notListening') {
-          final wasListening = _isListening;
-          setState(() => _isListening = false);
-          if (wasListening &&
-              _liveTranscript.trim().isNotEmpty &&
-              _evaluation?.spokenText != _liveTranscript.trim()) {
-            _finalizeEvaluation(_liveTranscript);
+    bool available = false;
+    try {
+      available = await _recognizer.initialize(
+        onStatus: (status) {
+          if (!mounted) return;
+          if (status == 'done' || status == 'notListening') {
+            final wasListening = _isListening;
+            setState(() => _isListening = false);
+            if (wasListening &&
+                _liveTranscript.trim().isNotEmpty &&
+                _evaluation?.spokenText != _liveTranscript.trim()) {
+              _finalizeEvaluation(_liveTranscript);
+            } else if (wasListening &&
+                _liveTranscript.trim().isEmpty &&
+                _evaluation == null &&
+                _errorMessage == null) {
+              setState(() {
+                _errorMessage =
+                    'Chưa nghe rõ giọng bạn. Hãy đưa micro gần hơn và thử đọc lại nhé!';
+              });
+            }
           }
-        }
-      },
-      onError: (msg) {
-        if (!mounted) return;
-        setState(() {
-          _isListening = false;
-          _errorMessage = msg;
-        });
-      },
-    );
+        },
+        onError: (msg) {
+          if (!mounted) return;
+          setState(() {
+            _isListening = false;
+            _errorMessage = msg;
+          });
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isInitializing = false);
+      }
+    }
 
     if (!mounted) return;
-    setState(() => _isInitializing = false);
 
     if (!available) {
       setState(() {
@@ -191,6 +213,10 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
   Widget build(BuildContext context) {
     final eval = _evaluation;
     final bool hasPassed = eval?.passed == true;
+    final int? remainingAttempts = widget.maxAttempts == null
+        ? null
+        : (widget.maxAttempts! - widget.attemptsUsed)
+            .clamp(0, widget.maxAttempts!);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -213,6 +239,27 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
                 label: 'Đọc sai không mất tim',
                 bg: Colors.teal.shade50,
                 fg: Colors.teal.shade700,
+              )
+            else if (remainingAttempts != null && !hasPassed)
+              _pillBadge(
+                icon: remainingAttempts > 0
+                    ? Icons.repeat_rounded
+                    : Icons.error_outline_rounded,
+                label: widget.attemptsUsed == 0
+                    ? 'Tối đa ${widget.maxAttempts} lần thử'
+                    : (remainingAttempts > 0
+                        ? 'Còn $remainingAttempts lần thử'
+                        : 'Đã hết lượt thử'),
+                bg: widget.attemptsUsed == 0
+                    ? Colors.teal.shade50
+                    : (remainingAttempts > 0
+                        ? Colors.orange.shade50
+                        : Colors.red.shade50),
+                fg: widget.attemptsUsed == 0
+                    ? Colors.teal.shade700
+                    : (remainingAttempts > 0
+                        ? Colors.orange.shade800
+                        : Colors.red.shade700),
               ),
           ],
         ),
@@ -341,7 +388,7 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
           child: Column(
             children: [
               GestureDetector(
-                onTap: _toggleListening,
+                onTap: widget.isLocked ? null : _toggleListening,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   width: _isListening ? 86 : 78,
@@ -349,7 +396,11 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
                   decoration: BoxDecoration(
                     color: _isListening
                         ? Colors.redAccent
-                        : (hasPassed ? Colors.green : AppColors.primary),
+                        : (hasPassed
+                            ? Colors.green
+                            : (widget.isLocked
+                                ? Colors.grey.shade400
+                                : AppColors.primary)),
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
@@ -357,7 +408,9 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
                                 ? Colors.redAccent
                                 : (hasPassed
                                     ? Colors.green
-                                    : AppColors.primary))
+                                    : (widget.isLocked
+                                        ? Colors.grey
+                                        : AppColors.primary)))
                             .withValues(alpha: 0.35),
                         blurRadius: _isListening ? 20 : 12,
                         spreadRadius: _isListening ? 4 : 1,
@@ -377,7 +430,9 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
                               ? Icons.stop_rounded
                               : (hasPassed
                                   ? Icons.check_rounded
-                                  : Icons.mic_rounded),
+                                  : (widget.isLocked
+                                      ? Icons.mic_off_rounded
+                                      : Icons.mic_rounded)),
                           color: Colors.white,
                           size: 38,
                         ),
@@ -387,11 +442,15 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
               Text(
                 _isListening
                     ? 'Đang nghe... Bấm lại để dừng'
-                    : (eval == null
-                        ? 'Bấm vào Micro và đọc to bằng tiếng Anh'
-                        : (hasPassed
-                            ? 'Bấm Micro nếu bạn muốn đọc lại'
-                            : 'Bấm Micro để thử đọc lại')),
+                    : (widget.isLocked && !hasPassed
+                        ? 'Đã hết lượt thử cho câu này'
+                        : (eval == null
+                            ? 'Bấm vào Micro và đọc to bằng tiếng Anh'
+                            : (hasPassed
+                                ? (widget.isLocked
+                                    ? 'Bạn đã phát âm đạt!'
+                                    : 'Bấm Micro nếu bạn muốn đọc lại')
+                                : 'Bấm Micro để thử đọc lại'))),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dongle(
                   fontSize: 22,
@@ -460,8 +519,8 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
                     Expanded(
                       child: Text(
                         eval.passed
-                            ? 'Đạt • ${eval.percentage}% (${eval.matchedWords}/${eval.totalWords} từ đúng)'
-                            : 'Chưa đạt • ${eval.percentage}% (Cần từ 75%)',
+                            ? 'Đạt • ${eval.percentage}%'
+                            : 'Chưa đạt • ${eval.percentage}%',
                         style: GoogleFonts.dongle(
                           fontSize: 25,
                           fontWeight: FontWeight.bold,
@@ -531,7 +590,10 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
         ],
 
         // Nút bỏ qua thân thiện cho phòng yên tĩnh / máy không có Mic
-        if (widget.showSkipButton && widget.onSkip != null && !hasPassed) ...[
+        if (widget.showSkipButton &&
+            widget.onSkip != null &&
+            !hasPassed &&
+            !widget.isLocked) ...[
           const SizedBox(height: 12),
           Center(
             child: FittedBox(
@@ -544,7 +606,7 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
                 icon: const Icon(Icons.volume_off_rounded,
                     size: 18, color: Colors.grey),
                 label: Text(
-                  'Hiện chưa tiện nói (Bỏ qua)',
+                  widget.skipButtonLabel ?? 'Hiện chưa tiện nói (Bỏ qua)',
                   style: GoogleFonts.dongle(
                     fontSize: 23,
                     color: Colors.grey.shade700,

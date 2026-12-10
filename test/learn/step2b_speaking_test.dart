@@ -1,8 +1,19 @@
 import 'dart:math' as math;
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hisuesl/features/learn/models/question_model.dart';
+import 'package:hisuesl/features/learn/models/topic_model.dart';
 import 'package:hisuesl/features/learn/models/vocab_model.dart';
+import 'package:hisuesl/features/learn/screens/flashcard_screen.dart';
+import 'package:hisuesl/features/learn/screens/quiz_screen.dart';
+import 'package:hisuesl/features/learn/services/question_service.dart';
+import 'package:hisuesl/features/learn/services/quiz_service.dart';
+import 'package:hisuesl/features/learn/services/topic_service.dart';
+import 'package:hisuesl/features/learn/services/vocab_service.dart';
 import 'package:hisuesl/features/speaking/models/speaking_models.dart';
 import 'package:hisuesl/features/speaking/services/pronunciation_evaluator.dart';
 import 'package:hisuesl/features/speaking/services/speech_service.dart';
@@ -12,13 +23,16 @@ import 'package:hisuesl/features/speaking/widgets/speaking_practice_sheet.dart';
 class _FakeSpeechRecognizer implements SpeechRecognizerAdapter {
   final bool available;
   final String? scriptedResult;
+  final List<String>? scriptedSequence;
   final String? scriptedError;
+  int _callCount = 0;
   bool _listening = false;
   void Function(String errorMessage)? _onError;
 
   _FakeSpeechRecognizer({
     this.available = true,
     this.scriptedResult,
+    this.scriptedSequence,
     this.scriptedError,
   });
 
@@ -47,9 +61,17 @@ class _FakeSpeechRecognizer implements SpeechRecognizerAdapter {
       _onError?.call(scriptedError!);
       return;
     }
-    if (scriptedResult != null) {
+    String? nextResult = scriptedResult;
+    if (scriptedSequence != null && scriptedSequence!.isNotEmpty) {
+      final idx = _callCount < scriptedSequence!.length
+          ? _callCount
+          : scriptedSequence!.length - 1;
+      nextResult = scriptedSequence![idx];
+    }
+    _callCount++;
+    if (nextResult != null) {
       _listening = false;
-      onResult(scriptedResult!, true);
+      onResult(nextResult, true);
     }
   }
 
@@ -61,6 +83,78 @@ class _FakeSpeechRecognizer implements SpeechRecognizerAdapter {
   @override
   Future<void> cancel() async {
     _listening = false;
+  }
+}
+
+class _FakeQuestionService extends QuestionService {
+  final List<QuestionModel> questions;
+  _FakeQuestionService(this.questions);
+
+  @override
+  Future<List<QuestionModel>> getQuestionsByUnit(int unitId,
+      {required String level}) async {
+    return List<QuestionModel>.from(questions);
+  }
+}
+
+class _FakeTopicService extends TopicService {
+  final List<VocabModel> vocabs;
+  _FakeTopicService(this.vocabs);
+
+  @override
+  Future<List<VocabModel>> getVocabulariesByUnit(int unitId,
+      {String? level}) async {
+    return List<VocabModel>.from(vocabs);
+  }
+}
+
+class _FakeQuizService extends QuizService {
+  int deductHeartCalls = 0;
+  List<Map<String, dynamic>>? lastSubmittedAnswers;
+
+  _FakeQuizService({required super.firestore, required super.auth})
+      : super(syncBackend: false);
+
+  @override
+  Future<bool> checkHeartAvailability() async => true;
+
+  @override
+  Future<void> deductHeart() async {
+    deductHeartCalls++;
+  }
+
+  @override
+  Future<QuizCheckResult> checkAnswer(String questionId, dynamic answer) async {
+    final isCorrect = answer == 'Xin chào';
+    return QuizCheckResult(
+      questionId: questionId,
+      isCorrect: isCorrect,
+      correctAnswer: 'Xin chào',
+      displayAnswer: 'Xin chào',
+      explanation: '"Hello" có nghĩa là "Xin chào".',
+    );
+  }
+
+  @override
+  Future<QuizSubmitResult> finishQuiz(
+    int pointsEarned,
+    int unitId, {
+    required String level,
+    required int correctCount,
+    required int totalQuestions,
+    required String attemptId,
+    List<Map<String, dynamic>>? submittedAnswers,
+  }) async {
+    lastSubmittedAnswers = submittedAnswers;
+    final acc = totalQuestions > 0 ? correctCount / totalQuestions : 0.0;
+    return QuizSubmitResult(
+      correctCount: correctCount,
+      totalQuestions: totalQuestions,
+      accuracy: acc,
+      passed: acc >= 0.7,
+      pointsEarned: pointsEarned,
+      maxStreak: correctCount,
+    );
   }
 }
 
@@ -176,8 +270,8 @@ void main() {
         random: math.Random(42),
       );
       expect(challenges.length, 2);
-      expect(challenges.any((c) => c.isSentence), isTrue);
-      expect(challenges.any((c) => !c.isSentence), isTrue);
+      expect(challenges.any((c) => c.isSentence && c.id == 'ss_v1_A1_01'), isTrue);
+      expect(challenges.any((c) => !c.isSentence && c.id == 'sw_v1_A1_02'), isTrue);
       expect(challenges.every((c) => !c.targetText.contains('___')), isTrue);
     });
   });
@@ -248,9 +342,53 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(capturedEval?.passed, isTrue);
       expect(capturedEval?.percentage, 100);
-      expect(find.textContaining('Đạt • 100%'), findsOneWidget);
+      expect(find.text('Đạt • 100%'), findsOneWidget);
       // Sau khi đạt không còn cần hiện nút bỏ qua
       expect(find.text('Hiện chưa tiện nói (Bỏ qua)'), findsNothing);
+    });
+
+    testWidgets(
+        'SpeakingPracticeCard shows concise percentage without 75% threshold clutter on failure',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: SpeakingPracticeCard(
+                challenge: const SpeakingChallenge(
+                  id: 'sw_v1_A1_01',
+                  targetText: 'background',
+                  pronunciation: '/ˈbækɡraʊnd/',
+                  meaning: 'hoàn cảnh; xuất thân',
+                  isSentence: false,
+                ),
+                recognizer: _FakeSpeechRecognizer(scriptedResult: 'but like I'),
+                onSpeakSample: (_, {bool slow = false}) async {},
+                onSkip: () {},
+                showSkipButton: true,
+                maxAttempts: 2,
+                attemptsUsed: 1,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Còn 1 lần thử'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Chưa đạt •'), findsOneWidget);
+      expect(find.textContaining('Cần từ 75%'), findsNothing);
+      expect(find.textContaining('75%'), findsNothing);
     });
 
     testWidgets(
@@ -386,6 +524,226 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Let me introduce myself.'), findsOneWidget);
+    });
+
+    testWidgets(
+        'FlashcardScreen keeps long single words like Appointment on 1 line with zero overflow at 360x640',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final db = FakeFirebaseFirestore();
+      final auth =
+          MockFirebaseAuth(mockUser: MockUser(uid: 'u_fc'), signedIn: true);
+
+      final topic = TopicModel(
+        id: 3,
+        title: 'Thời gian',
+        description: 'Từ vựng chủ đề Thời gian',
+        imagePath: 'assets/icons/clock.png',
+        color: Colors.blue,
+        cefrLevel: 'B1',
+        vocabularies: [
+          VocabModel(
+            id: 'v3_B1_01',
+            word: 'Appointment',
+            meaning: 'Cuộc hẹn đã lên lịch trước',
+            pronunciation: '/əˈpɔɪntmənt/',
+            type: 'noun',
+            exampleSentence: 'I have an important appointment at three o clock.',
+            cefrLevel: 'B1',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FlashcardScreen(
+            topic: topic,
+            vocabService: VocabService(firestore: db, auth: auth),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final wordText = tester.widget<Text>(find.text('Appointment'));
+      expect(wordText.maxLines, 1);
+      expect(find.text('Nghe mẫu'), findsOneWidget);
+      expect(find.text('Tập đọc'), findsOneWidget);
+      expect(find.text('Chạm để lật'), findsOneWidget);
+    });
+
+    testWidgets(
+        'QuizScreen limits speaking to 2 tries, deducts 1 heart on 2nd fail, and queues mistake',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({'isSoundEnabled': false});
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final db = FakeFirebaseFirestore();
+      final auth =
+          MockFirebaseAuth(mockUser: MockUser(uid: 'u_qz'), signedIn: true);
+      await db.collection('users').doc('u_qz').set({'hearts': 5});
+
+      final fakeQuiz = _FakeQuizService(firestore: db, auth: auth);
+      final fakeQ = _FakeQuestionService([
+        QuestionModel(
+          id: 'q1_A1_01',
+          unitId: 1,
+          cefrLevel: 'A1',
+          type: QuestionType.multipleChoice,
+          questionText: 'Nghĩa của "Hello" là gì?',
+          options: const ['Xin chào', 'Tạm biệt'],
+        ),
+      ]);
+      final fakeTopic = _FakeTopicService([
+        VocabModel(
+          id: 'v1_A1_01',
+          word: 'background',
+          meaning: 'hoàn cảnh',
+          pronunciation: '/ˈbækɡraʊnd/',
+          type: 'noun',
+          exampleSentence: '',
+          cefrLevel: 'A1',
+        ),
+      ]);
+      final fakeSpeech = _FakeSpeechRecognizer(
+        scriptedSequence: ['but like I', 'wrong again'],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuizScreen(
+            unitId: 1,
+            level: 'A1',
+            quizService: fakeQuiz,
+            questionService: fakeQ,
+            topicService: fakeTopic,
+            speechRecognizer: fakeSpeech,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Step 1: regular question -> answer correctly to reach Speaking step
+      await tester.tap(find.text('Xin chào'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('KIỂM TRA'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('TIẾP TỤC'));
+      await tester.pumpAndSettle();
+
+      // Step 2: Speaking step (max 2 attempts)
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tối đa 2 lần thử'), findsOneWidget);
+      expect(find.text('Hiện chưa tiện nói (Bỏ qua)'), findsOneWidget);
+
+      // Attempt 1 fail -> 1 try left, no heart lost yet, concise percentage without 75% text
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(fakeQuiz.deductHeartCalls, 0);
+      expect(find.text('Còn 1 lần thử'), findsOneWidget);
+      expect(find.textContaining('Chưa đạt •'), findsOneWidget);
+      expect(find.textContaining('75%'), findsNothing);
+      expect(find.text('Chưa đọc được (Tính sai & tiếp tục)'), findsOneWidget);
+
+      // Attempt 2 fail -> counts as wrong, deducts 1 heart, opens result sheet
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(fakeQuiz.deductHeartCalls, 1);
+      expect(find.text('Chưa đạt phát âm!'), findsOneWidget);
+
+      // Continue finishes quiz & submits failed speaking item
+      await tester.tap(find.text('TIẾP TỤC').last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('XEM LẠI LỖI SAI (1)'), findsOneWidget);
+      expect(
+        fakeQuiz.lastSubmittedAnswers?.any(
+          (a) => a['question_id'] == 'sw_v1_A1_01' && a['skipped'] != true,
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets(
+        'QuizScreen quiet-room skip does not deduct heart but saves speaking word for review',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({'isSoundEnabled': false});
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final db = FakeFirebaseFirestore();
+      final auth =
+          MockFirebaseAuth(mockUser: MockUser(uid: 'u_qz2'), signedIn: true);
+      await db.collection('users').doc('u_qz2').set({'hearts': 5});
+
+      final fakeQuiz = _FakeQuizService(firestore: db, auth: auth);
+      final fakeQ = _FakeQuestionService([
+        QuestionModel(
+          id: 'q1_A1_01',
+          unitId: 1,
+          cefrLevel: 'A1',
+          type: QuestionType.multipleChoice,
+          questionText: 'Nghĩa của "Hello" là gì?',
+          options: const ['Xin chào', 'Tạm biệt'],
+        ),
+      ]);
+      final fakeTopic = _FakeTopicService([
+        VocabModel(
+          id: 'v1_A1_01',
+          word: 'background',
+          meaning: 'hoàn cảnh',
+          pronunciation: '/ˈbækɡraʊnd/',
+          type: 'noun',
+          exampleSentence: '',
+          cefrLevel: 'A1',
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuizScreen(
+            unitId: 1,
+            level: 'A1',
+            quizService: fakeQuiz,
+            questionService: fakeQ,
+            topicService: fakeTopic,
+            speechRecognizer: _FakeSpeechRecognizer(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Xin chào'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('KIỂM TRA'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('TIẾP TỤC'));
+      await tester.pumpAndSettle();
+
+      // Tap quiet-room skip at 0 tries
+      final skipFinder = find.text('Hiện chưa tiện nói (Bỏ qua)');
+      await tester.ensureVisible(skipFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(skipFinder);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(fakeQuiz.deductHeartCalls, 0);
+      expect(find.text('XEM CÂU CẦN ÔN (1)'), findsOneWidget);
+      expect(
+        fakeQuiz.lastSubmittedAnswers?.any(
+          (a) => a['question_id'] == 'sw_v1_A1_01' && a['skipped'] == true,
+        ),
+        isTrue,
+      );
     });
   });
 }

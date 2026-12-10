@@ -47,7 +47,26 @@
 
 ---
 
-## 4. Lưu ý khi chạy thử trên máy thật & LDPlayer
+## 4. Lưu ý & Sửa lỗi phát hiện khi test trên điện thoại thật Android 15/16 (HyperOS)
+- **Sửa lỗi nút Micro quay tròn vô hạn (`_speech.locales()` hang trên Android mới):** Qua đọc logcat trực tiếp trên điện thoại thật (`GoogleTTSRecognitionService` / `com.google.android.tts` targetSdk 36), phát hiện `SpeechToText.initialize()` đã xong ngay trong 1ms nhưng lời gọi tiếp theo `await _speech.locales()` bị treo vô hạn do `ACTION_GET_LANGUAGE_DETAILS` không trả callback trên Android 13–16. Đã gỡ bỏ `_speech.locales()`, truyền thẳng `localeId: 'en_US'`, thêm timeout an toàn `6s` + `try/finally` xóa spinner, cập nhật lại `statusListener`/`errorListener` trên singleton `SpeechToText` mỗi khi chuyển thẻ, và báo rõ nếu không thu được giọng nói.
 - **Do có thêm gói native `speech_to_text` và quyền mới trong `AndroidManifest.xml`:** Cần tắt phiên `flutter run` cũ (`q`) rồi chạy lại `flutter run` (build lại APK mới) — Hot Reload `r` không áp dụng được thay đổi native Android.
-- **Không cần copy lại thư mục `backend/`** (Bước 2B hoàn toàn chạy phía ứng dụng Flutter và tái sử dụng API `GET /api/vocabularies` sẵn có).
+- **Không cần copy lại thư mục `backend/`** *(Lưu ý: xem mục 5 bên dưới — từ lần nâng cấp chấm Speaking phía server & lưu vào "Ôn lại câu sai", CẦN đồng bộ thư mục `backend/` sang `C:\xampp\htdocs\hisuesl_backend\`!).*
 - Trên **điện thoại thật / LDPlayer có bật Micro + Google Speech Services**: bấm nút Micro, cấp quyền Micro lần đầu và đọc to tiếng Anh để xem từng từ sáng xanh/đỏ trực tiếp. Nếu LDPlayer không gắn Micro hoặc chưa cài Google Speech Recognition, app sẽ hiện thông báo rõ ràng và nút **"Hiện chưa tiện nói (Bỏ qua)"** giúp vượt qua mượt mà không mất tim.
+
+---
+
+## 5. Nâng cấp bổ sung (2026-12-10): Chấm Speaking trong Quiz (tối đa 2 lần thử), lưu vào "Ôn lại câu sai" & rút gọn phản hồi %
+
+### Thay đổi Trước → Sau
+| Hạng mục | Trước nâng cấp | Sau nâng cấp |
+|---|---|---|
+| **Số lần thử & xử lý phát âm sai trong Quiz** | Đọc sai không giới hạn lượt, không trừ tim, không tính vào điểm Quiz và không lưu vào lỗi sai | Giới hạn **tối đa 2 lần thử** mỗi câu Speaking trong [quiz_screen.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/learn/screens/quiz_screen.dart). Đọc đạt ở lần 1 hoặc 2 → cộng điểm & Streak như câu thường. Đọc chưa đạt đủ 2 lần (hoặc bấm *"Chưa đọc được (Tính sai & tiếp tục)"* sau lần 1) → **tính là 1 câu sai**, trừ **1 tim**, ngắt Streak, đưa vào **"Xem lại lỗi sai"** cuối bài và lưu lên MySQL (`user_mistakes`). |
+| **Nút "Hiện chưa tiện nói (Bỏ qua)"** | Bỏ qua hoàn toàn không lưu lại từ/câu chưa nói được | Trước khi bấm thử đọc lần nào: **không trừ tim**, **không làm tụt % đạt của bài Quiz**, nhưng **vẫn tự động lưu vào "Ôn lại câu sai"** (`skipped: true`) và hiện trong bảng tổng kết cuối bài để người học biết và luyện phát âm lại lúc rảnh. |
+| **Thông báo % phát âm gọn gàng** | Hiện `Chưa đạt • 10% (Cần từ 75%)` và `Đạt • 100% (1/1 từ đúng)` khá dài | Rút gọn gọn đẹp trong [speaking_practice_card.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/speaking/widgets/speaking_practice_card.dart): chỉ hiện **`Đạt • 100%`** / **`Chưa đạt • 10%`** (bỏ cụm `Cần từ 75%` và bỏ `≥75%` ở nút dưới). |
+| **Chấm phát âm phía máy chủ & khép kín 4 nơi** | Speaking chỉ chấm ở phía Flutter, `user_mistakes` chỉ nối bảng `questions` | Tạo [SpeakingGradingService.php](file:///c:/MyFlutterProjects/hisuesl/backend/services/SpeakingGradingService.php) dùng mã chuẩn `sw_<vocab_id>` / `ss_<vocab_id>` (không phải sửa cấu trúc bảng MySQL). Tích hợp đồng bộ vào [QuizGradingService.php](file:///c:/MyFlutterProjects/hisuesl/backend/services/QuizGradingService.php), [SrsService.php](file:///c:/MyFlutterProjects/hisuesl/backend/services/SrsService.php) + [srs_review_screen.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/srs/screens/srs_review_screen.dart) (hiện thẳng thẻ Micro để ôn đọc lại), [HisubotPromptService.php](file:///c:/MyFlutterProjects/hisuesl/backend/services/HisubotPromptService.php) và [detail.php](file:///c:/MyFlutterProjects/hisuesl/backend/admin/users/detail.php) (nhãn `Phát âm`). |
+
+### Kết quả kiểm thử sau nâng cấp
+- **PHP Backend API & Admin Tests:** `C:\xampp\php\php.exe backend/tests/run.php` → **`PASS: 1,169 checks`** (+11 check mới cho chấm Speaking Quiz, bỏ qua phòng yên tĩnh, SRS Speaking, Hisubot & Admin Detail).
+- **Flutter Static Analysis:** `flutter analyze --no-pub` trên toàn bộ file sửa đổi → **`No issues found!`**.
+- **Full Flutter Test + Live MySQL:** `flutter test --no-pub --dart-define=LIVE_CEFR=true` → **`+102: All tests passed!`** (+4 widget/unit tests mới: rút gọn % không có `75%`, giới hạn 2 lần thử & trừ 1 tim trong `QuizScreen`, bỏ qua phòng yên tĩnh không trừ tim nhưng lưu ôn tập, và ôn phát âm bằng Micro trong `SrsReviewScreen`).
+- **Lưu ý triển khai Local:** Copy thư mục `backend/` sang `C:\xampp\htdocs\hisuesl_backend\` (ghi đè file code, giữ lại `uploads\avatars\`) rồi `R` (Hot Restart) hoặc chạy lại `flutter run` để test trực tiếp trên điện thoại thật!

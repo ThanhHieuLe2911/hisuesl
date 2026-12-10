@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/ContentRules.php';
+require_once __DIR__ . '/SpeakingGradingService.php';
 
 /**
  * Authoritative server-side quiz grading, streak-multiplier scoring,
@@ -145,6 +146,59 @@ final class QuizGradingService {
             if (!is_array($item)) throw new InvalidArgumentException('Định dạng câu trả lời không hợp lệ.');
             $qId = ContentRules::contentId($item['question_id'] ?? '');
             if (isset($seen[$qId])) continue; // ignore duplicate question IDs in one attempt
+
+            // Handle canonical speaking challenges (`sw_<vocab_id>` / `ss_<vocab_id>`)
+            if (SpeakingGradingService::parseSpeakingId($qId) !== null) {
+                $challenge = SpeakingGradingService::resolveChallenge($db, $qId);
+                if (!$challenge
+                    || (int) $challenge['unit_id'] !== $unitId
+                    || strtoupper((string) $challenge['cefr_level']) !== $cefrLevel) {
+                    throw new InvalidArgumentException("Câu phát âm {$qId} không thuộc chủ đề/trình độ đã chọn.");
+                }
+                $seen[$qId] = true;
+                $isSkipped = !empty($item['skipped']);
+                if ($isSkipped) {
+                    // Quiet-room skip: does NOT penalize accuracy/streak/hearts,
+                    // but saves to user_mistakes so the learner can practice pronunciation later.
+                    $gradedItems[] = [
+                        'question_id' => $qId,
+                        'is_correct' => false,
+                        'is_skipped_speaking' => true,
+                    ];
+                    continue;
+                }
+
+                $submitted = $item['answer'] ?? '';
+                $spoken = is_scalar($submitted) ? trim((string) $submitted) : '';
+                $eval = SpeakingGradingService::evaluatePronunciation($challenge['target_text'], $spoken);
+                $isCorrect = $eval['passed'];
+                $totalQuestions++;
+
+                if ($isCorrect) {
+                    $correctCount++;
+                    $streak++;
+                    if ($streak > $maxStreak) $maxStreak = $streak;
+                    $multiplier = $streak >= 10 ? 10 : ($streak >= 5 ? 5 : ($streak >= 3 ? 3 : 1));
+                    $pointsEarned += 10 * $multiplier;
+                } else {
+                    $streak = 0;
+                    $mistakes[] = [
+                        'question_id' => $qId,
+                        'question_text' => ($challenge['is_sentence'] ? 'Đọc câu: ' : 'Đọc từ: ') . $challenge['target_text'],
+                        'type' => 'speaking',
+                        'user_answer' => $spoken !== '' ? $spoken : 'Chưa phát âm đạt',
+                        'correct_answer' => $challenge['target_text'],
+                        'explanation' => SpeakingGradingService::buildExplanation($challenge),
+                    ];
+                }
+                $gradedItems[] = [
+                    'question_id' => $qId,
+                    'is_correct' => $isCorrect,
+                    'is_skipped_speaking' => false,
+                ];
+                continue;
+            }
+
             if (!isset($byId[$qId])) {
                 throw new InvalidArgumentException("Câu hỏi {$qId} không thuộc chủ đề/trình độ đã chọn.");
             }
@@ -172,7 +226,11 @@ final class QuizGradingService {
                     'explanation' => self::buildExplanation($db, $q),
                 ];
             }
-            $gradedItems[] = ['question_id' => $qId, 'is_correct' => $isCorrect];
+            $gradedItems[] = [
+                'question_id' => $qId,
+                'is_correct' => $isCorrect,
+                'is_skipped_speaking' => false,
+            ];
         }
 
         if ($totalQuestions === 0) {
@@ -195,7 +253,18 @@ final class QuizGradingService {
 
             // Update user_mistakes (Implicit SM-2 / Leitner foundation for Admin analytics & Stage 2 SRS)
             foreach ($gradedItems as $g) {
-                if (!$g['is_correct']) {
+                if (!empty($g['is_skipped_speaking'])) {
+                    // Quiet-room skip: queue for pronunciation review without inflating wrong_count on repeat skips
+                    $db->prepare('INSERT INTO user_mistakes
+                        (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
+                        VALUES (?, ?, ?, ?, 1, 0, 2.50, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())
+                        ON DUPLICATE KEY UPDATE
+                            correct_streak = 0,
+                            interval_days = 1,
+                            next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                            last_wrong_at = NOW()')
+                        ->execute([$uid, $g['question_id'], $unitId, $cefrLevel]);
+                } elseif (!$g['is_correct']) {
                     $db->prepare('INSERT INTO user_mistakes
                         (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
                         VALUES (?, ?, ?, ?, 1, 0, 2.30, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())

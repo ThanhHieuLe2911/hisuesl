@@ -9,9 +9,116 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hisuesl/features/learn/models/question_model.dart';
 import 'package:hisuesl/features/learn/services/api_service.dart';
+import 'package:hisuesl/features/speaking/services/speech_service.dart';
 import 'package:hisuesl/features/srs/models/srs_item.dart';
 import 'package:hisuesl/features/srs/screens/srs_review_screen.dart';
 import 'package:hisuesl/features/srs/services/srs_service.dart';
+
+class _FakeSrsSpeechRecognizer implements SpeechRecognizerAdapter {
+  final String scriptedResult;
+  bool _listening = false;
+
+  _FakeSrsSpeechRecognizer(this.scriptedResult);
+
+  @override
+  bool get isListening => _listening;
+
+  @override
+  Future<bool> initialize({
+    void Function(String status)? onStatus,
+    void Function(String errorMessage)? onError,
+  }) async =>
+      true;
+
+  @override
+  Future<void> startListening({
+    required void Function(String recognizedWords, bool isFinal) onResult,
+    String localeId = 'en_US',
+    Duration listenFor = const Duration(seconds: 12),
+    Duration pauseFor = const Duration(seconds: 3),
+  }) async {
+    _listening = false;
+    onResult(scriptedResult, true);
+  }
+
+  @override
+  Future<void> stopListening() async => _listening = false;
+
+  @override
+  Future<void> cancel() async => _listening = false;
+}
+
+class _SpeakingSrsTestService extends SrsService {
+  String? submittedQuestionId;
+  dynamic submittedAnswer;
+
+  _SpeakingSrsTestService({required super.firestore, required super.auth})
+      : super(syncBackend: false);
+
+  @override
+  Future<SrsQueueResponse> fetchQueue({
+    int limit = 10,
+    bool includeUpcoming = false,
+  }) async {
+    return SrsQueueResponse(
+      summary: const SrsSummary(
+        totalMistakes: 1,
+        dueCount: 1,
+        masteredCount: 0,
+      ),
+      items: [
+        SrsItem.fromJson({
+          'question_id': 'sw_v1_A1_01',
+          'unit_id': 1,
+          'unit_title': 'Chào hỏi',
+          'cefr_level': 'B1',
+          'wrong_count': 2,
+          'correct_streak': 0,
+          'ease_factor': 2.3,
+          'interval_days': 1,
+          'next_review_at': '2026-12-10 08:00:00',
+          'is_due': true,
+          'mastery_stage': 'learning',
+          'type': 'speaking',
+          'question_text': 'communicate',
+          'options': null,
+          'speaking': {
+            'vocab_id': 'v1_A1_01',
+            'target_text': 'communicate',
+            'pronunciation': '/kəˈmjuːnɪkeɪt/',
+            'meaning': 'giao tiếp',
+            'focus_word': 'communicate',
+            'is_sentence': false,
+          },
+        }),
+      ],
+    );
+  }
+
+  @override
+  Future<SrsReviewResult> submitReview(
+    String questionId,
+    dynamic answer,
+  ) async {
+    submittedQuestionId = questionId;
+    submittedAnswer = answer;
+    return SrsReviewResult(
+      questionId: questionId,
+      isCorrect: true,
+      displayAnswer: 'communicate',
+      explanation: '"communicate" (/kəˈmjuːnɪkeɪt/) có nghĩa là "giao tiếp".',
+      wrongCount: 2,
+      correctStreak: 1,
+      easeFactor: 2.4,
+      intervalDays: 3,
+      nextReviewAt: DateTime(2026, 12, 13, 8, 0),
+      masteryStage: 'reviewing',
+    );
+  }
+
+  @override
+  Future<void> syncSrsReminderNotification(SrsSummary summary) async {}
+}
 
 class _WidgetTestSrsService extends SrsService {
   _WidgetTestSrsService({required super.firestore, required super.auth})
@@ -292,5 +399,54 @@ void main() {
     expect(find.text('Hoàn thành ôn tập!'), findsOneWidget);
     expect(find.text('+1 Tim miễn phí! (1/5)'), findsOneWidget);
     expect((await db.collection('users').doc('u1').get()).data()?['hearts'], 1);
+  });
+
+  testWidgets(
+      'SrsReviewScreen renders speaking mistake with mic card and advances SM-2 on pass',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'isSoundEnabled': false});
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final db = FakeFirebaseFirestore();
+    final auth =
+        MockFirebaseAuth(mockUser: MockUser(uid: 'u_spk'), signedIn: true);
+    await db.collection('users').doc('u_spk').set({
+      'uid': 'u_spk',
+      'name': 'Genos Men',
+      'hearts': 3,
+      'points': 100,
+      'totalPoints': 500,
+      'dayStreak': 2,
+    });
+
+    final srs = _SpeakingSrsTestService(firestore: db, auth: auth);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SrsReviewScreen(
+          includeUpcoming: true,
+          srsService: srs,
+          speechRecognizer: _FakeSrsSpeechRecognizer('communicate'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('communicate'), findsOneWidget);
+    expect(find.text('Chưa tiện nói (Để lần sau)'), findsOneWidget);
+
+    final micFinder = find.byIcon(Icons.mic_rounded);
+    await tester.ensureVisible(micFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(micFinder);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(srs.submittedQuestionId, 'sw_v1_A1_01');
+    expect(srs.submittedAnswer, 'communicate');
+    expect(find.text('Chính xác!'), findsOneWidget);
+    expect(find.textContaining('Sẽ nhắc ôn lại sau 3 ngày'), findsOneWidget);
   });
 }

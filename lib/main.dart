@@ -9,6 +9,7 @@ import 'package:hisuesl/features/auth/screens/login_screen.dart';
 import 'package:hisuesl/features/auth/screens/onboarding_screen.dart';
 import 'package:hisuesl/features/home/screens/home_screen.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
+import 'package:hisuesl/features/learn/services/api_service.dart';
 import 'package:hisuesl/core/services/notification_service.dart';
 
 void main() async {
@@ -18,8 +19,11 @@ void main() async {
     await dotenv.load(fileName: ".env");
   } catch (_) {}
 
-  await Firebase.initializeApp();
-  await NotificationService().init();
+  await Future.wait([
+    Firebase.initializeApp(),
+    NotificationService().init(),
+    ApiService.initializeConnection(),
+  ]);
 
   runApp(const MyApp());
 }

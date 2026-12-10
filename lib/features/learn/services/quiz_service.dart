@@ -53,6 +53,16 @@ class QuizService {
   final FirebaseAuth _auth;
   final bool _syncBackend;
 
+  String generateAttemptId() => _firestore.collection('quizAttemptIds').doc().id;
+
+  Future<int?> getCurrentHearts() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    final doc = await _firestore.collection('users').doc(user.uid).get();
+    if (!doc.exists) return null;
+    return (doc.data()?['hearts'] as num?)?.toInt() ?? 0;
+  }
+
   Future<void> _syncProfileToBackend() async {
     if (!_syncBackend) return;
     try {

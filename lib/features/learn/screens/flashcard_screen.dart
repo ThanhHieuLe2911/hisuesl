@@ -12,7 +12,8 @@ import '../services/vocab_service.dart';
 
 class FlashcardScreen extends StatefulWidget {
   final TopicModel topic;
-  const FlashcardScreen({super.key, required this.topic});
+  final VocabService? vocabService;
+  const FlashcardScreen({super.key, required this.topic, this.vocabService});
 
   @override
   State<FlashcardScreen> createState() => _FlashcardScreenState();
@@ -22,7 +23,7 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
   final FlutterTts _flutterTts = FlutterTts();
   // Tăng Viewport để thẻ bên cạnh lộ ra ít hơn, tập trung vào thẻ chính
   final PageController _pageController = PageController(viewportFraction: 0.9);
-  final VocabService _vocabService = VocabService();
+  late final VocabService _vocabService = widget.vocabService ?? VocabService();
 
   List<String> _favoriteIds = [];
   int _currentIndex = 0;
@@ -68,9 +69,10 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
       await _vocabService.markUnitAsLearned(
           widget.topic.id, widget.topic.cefrLevel!);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Chưa lưu được tiến độ. Hãy thử lại.')));
+      }
       return;
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -237,11 +239,15 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                                   elevation: 8,
                                 ),
                                 onPressed: _finishLesson,
-                                child: Text("HOÀN THÀNH BÀI HỌC",
-                                    style: GoogleFonts.dongle(
-                                        fontSize: 32,
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold)),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text("HOÀN THÀNH BÀI HỌC",
+                                      maxLines: 1,
+                                      style: GoogleFonts.dongle(
+                                          fontSize: 32,
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold)),
+                                ),
                               ),
                             )
                           : Text(
@@ -269,167 +275,218 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
     );
   }
 
+  Widget _buildVocabWordWidget(String rawWord) {
+    final word = rawWord.trim();
+    final isSingleWord = !word.contains(RegExp(r'\s+'));
+    if (isSingleWord) {
+      // Từ đơn (như "Appointment", "Responsibility"): luôn giữ trên 1 dòng, tự co cỡ chữ nếu dài
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          word,
+          maxLines: 1,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.dongle(
+            fontSize: 64,
+            color: AppColors.primary,
+            fontWeight: FontWeight.bold,
+            height: 1.0,
+          ),
+        ),
+      );
+    }
+
+    // Cụm nhiều từ: tự hạ cỡ chữ theo độ dài để xuống dòng gọn gàng theo ranh giới từ
+    final double fontSize = word.length <= 14
+        ? 54
+        : (word.length <= 22 ? 44 : 36);
+    return Text(
+      word,
+      textAlign: TextAlign.center,
+      style: GoogleFonts.dongle(
+        fontSize: fontSize,
+        color: AppColors.primary,
+        fontWeight: FontWeight.bold,
+        height: 1.05,
+      ),
+    );
+  }
+
   Widget _buildCardFace(VocabModel vocab,
       {required bool isFront, required bool isFav}) {
+    final meaningLen = vocab.meaning.trim().length;
+    final double meaningSize = meaningLen <= 14
+        ? 50
+        : (meaningLen <= 28 ? 40 : 32);
+
     return Container(
-      // Margin nhỏ lại để card to ra
       margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(32),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
+            color: Colors.black.withValues(alpha: 0.08),
             offset: const Offset(0, 10),
             blurRadius: 20,
           ),
         ],
         border: Border.all(color: Colors.grey.shade100, width: 2),
       ),
-      child: Stack(
+      child: Column(
         children: [
-          // Nội dung chính
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (isFront) ...[
-                  // Từ vựng to hơn nữa
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(vocab.word,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.dongle(
-                            fontSize: 70,
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
-                            height: 1.0)),
-                  ),
-                  const SizedBox(height: 10),
-                  // Phiên âm IPA (dùng Noto Sans để hiển thị đủ ký tự phiên âm quốc tế)
-                  if (vocab.pronunciation.trim().isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 20),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 6),
-                      decoration: BoxDecoration(
-                          color: Colors.grey.shade50,
-                          borderRadius: BorderRadius.circular(12)),
-                      child: IpaText.pure(
-                        vocab.pronunciation,
-                        fontSize: 18,
-                        color: Colors.blueGrey.shade600,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  const SizedBox(height: 28),
-                  // Hàng nút Nghe mẫu & Tập đọc phát âm
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _buildCardActionButton(
-                        icon: Icons.volume_up_rounded,
-                        label: 'Nghe mẫu',
-                        color: AppColors.primary,
-                        onTap: () => _speak(vocab.word),
-                      ),
-                      const SizedBox(width: 24),
-                      _buildCardActionButton(
-                        icon: Icons.mic_rounded,
-                        label: 'Tập đọc',
-                        color: Colors.teal,
-                        onTap: () => _openSpeakingSheet(vocab),
-                      ),
-                    ],
-                  ),
-                ] else ...[
-                  // Mặt sau
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(vocab.meaning,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.dongle(
-                            fontSize: 55,
-                            color: AppColors.textMain,
-                            fontWeight: FontWeight.bold,
-                            height: 1.0)),
-                  ),
-                  const SizedBox(height: 15),
-                  Text(vocab.type.toUpperCase(),
-                      style: GoogleFonts.dongle(
-                          fontSize: 26,
-                          color: Colors.orange,
-                          fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 24),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 30),
-                    child: Text("Ex: ${vocab.exampleSentence}",
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.dongle(
-                            fontSize: 30,
-                            color: Colors.grey.shade600,
-                            height: 1.2)),
-                  ),
-                  if (vocab.exampleSentence.trim().isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.teal.shade700,
-                        side: BorderSide(color: Colors.teal.shade200),
-                        backgroundColor: Colors.teal.shade50,
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 6),
-                      ),
-                      onPressed: () =>
-                          _openSpeakingSheet(vocab, sentence: true),
-                      icon: const Icon(Icons.mic_rounded, size: 20),
-                      label: Text(
-                        'Tập đọc câu ví dụ',
-                        style: GoogleFonts.dongle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          height: 1.0,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ],
-            ),
-          ),
-
-          // Nút Yêu thích (Đẩy ra xa hơn một chút để thoáng)
-          Positioned(
-            top: 24,
-            right: 24,
+          // Vùng trên dành riêng cho nút Yêu thích (không bao giờ đè lên chữ từ vựng)
+          Align(
+            alignment: Alignment.topRight,
             child: IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
               icon: Icon(
                   isFav ? Icons.star_rounded : Icons.star_outline_rounded,
                   color: isFav ? Colors.amber : Colors.grey.shade300,
-                  size: 44),
+                  size: 38),
               onPressed: () => _vocabService.toggleFavorite(vocab.id),
             ),
           ),
 
-          // Gợi ý lật (Bottom)
-          if (isFront)
-            Positioned(
-                bottom: 30,
-                left: 0,
-                right: 0,
-                child: Center(
-                    child: Row(
+          // Vùng nội dung chính nằm giữa — tự cuộn nhẹ nếu nội dung quá dài, không bao giờ overflow
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.touch_app_rounded,
-                        color: Colors.grey.shade300, size: 20),
-                    const SizedBox(width: 8),
-                    Text("Chạm để lật",
-                        style: GoogleFonts.dongle(
-                            fontSize: 24, color: Colors.grey.shade300))
+                    if (isFront) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: _buildVocabWordWidget(vocab.word),
+                      ),
+                      const SizedBox(height: 10),
+                      if (vocab.pronunciation.trim().isNotEmpty)
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 6),
+                          decoration: BoxDecoration(
+                              color: Colors.grey.shade50,
+                              borderRadius: BorderRadius.circular(12)),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: IpaText.pure(
+                              vocab.pronunciation,
+                              fontSize: 18,
+                              color: Colors.blueGrey.shade600,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 22),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: _buildCardActionButton(
+                              icon: Icons.volume_up_rounded,
+                              label: 'Nghe mẫu',
+                              color: AppColors.primary,
+                              onTap: () => _speak(vocab.word),
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          Flexible(
+                            child: _buildCardActionButton(
+                              icon: Icons.mic_rounded,
+                              label: 'Tập đọc',
+                              color: Colors.teal,
+                              onTap: () => _openSpeakingSheet(vocab),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(vocab.meaning,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.dongle(
+                                fontSize: meaningSize,
+                                color: AppColors.textMain,
+                                fontWeight: FontWeight.bold,
+                                height: 1.05)),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(vocab.type.toUpperCase(),
+                          style: GoogleFonts.dongle(
+                              fontSize: 25,
+                              color: Colors.orange,
+                              fontWeight: FontWeight.bold,
+                              height: 1.0)),
+                      const SizedBox(height: 18),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text("Ex: ${vocab.exampleSentence}",
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.dongle(
+                                fontSize: 28,
+                                color: Colors.grey.shade600,
+                                height: 1.15)),
+                      ),
+                      if (vocab.exampleSentence.trim().isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.teal.shade700,
+                              side: BorderSide(color: Colors.teal.shade200),
+                              backgroundColor: Colors.teal.shade50,
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 6),
+                            ),
+                            onPressed: () =>
+                                _openSpeakingSheet(vocab, sentence: true),
+                            icon: const Icon(Icons.mic_rounded, size: 20),
+                            label: Text(
+                              'Tập đọc câu ví dụ',
+                              style: GoogleFonts.dongle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
-                ))),
+                ),
+              ),
+            ),
+          ),
+
+          // Vùng dưới cố định cho gợi ý lật thẻ (không bao giờ đè lên nút Nghe mẫu / Tập đọc)
+          if (isFront)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.touch_app_rounded,
+                      color: Colors.grey.shade300, size: 18),
+                  const SizedBox(width: 6),
+                  Text("Chạm để lật",
+                      style: GoogleFonts.dongle(
+                          fontSize: 22,
+                          color: Colors.grey.shade400,
+                          height: 1.0)),
+                ],
+              ),
+            )
+          else
+            const SizedBox(height: 8),
         ],
       ),
     );
@@ -462,13 +519,17 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
             child: Icon(icon, color: color, size: 38),
           ),
           const SizedBox(height: 6),
-          Text(
-            label,
-            style: GoogleFonts.dongle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: color,
-              height: 1.0,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: GoogleFonts.dongle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: color,
+                height: 1.0,
+              ),
             ),
           ),
         ],
