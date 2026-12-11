@@ -1,9 +1,17 @@
 <?php
-require_once __DIR__ . '/config/api.php';
-applyApiHeaders('GET, POST, OPTIONS');
-
 $path = rtrim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '', '/');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+// Visiting the root domain (e.g. https://hisuesl.io.vn or /hisuesl_backend) redirects cleanly to Admin Panel
+$scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
+if (($method === 'GET' || $method === 'HEAD') && ($path === '' || $path === $scriptDir)) {
+    $adminTarget = ($scriptDir !== '' && $scriptDir !== '.' ? $scriptDir : '') . '/admin/';
+    header('Location: ' . $adminTarget, true, 302);
+    exit;
+}
+
+require_once __DIR__ . '/config/api.php';
+applyApiHeaders('GET, POST, OPTIONS');
 
 if ($method === 'OPTIONS') {
     http_response_code(204);
