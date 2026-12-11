@@ -1,5 +1,4 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -11,9 +10,7 @@ import 'package:hisuesl/core/models/cefr_level.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
 import 'package:hisuesl/features/auth/screens/login_screen.dart';
 import 'package:hisuesl/features/home/services/achievement_service.dart';
-import 'package:hisuesl/features/learn/services/api_service.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
-import 'package:hisuesl/widgets/server_config_dialog.dart';
 import 'package:hisuesl/widgets/user_avatar.dart';
 import 'edit_profile_screen.dart';
 import 'package:hisuesl/core/services/notification_service.dart';
@@ -844,55 +841,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                   ),
                                 ],
-                              if (kDebugMode || !ApiService.isProductionConfigured) ...[
-                                Divider(height: 1, color: Colors.grey.shade100),
-                                ListTile(
-                                  onTap: () async {
-                                    final changed =
-                                        await ServerConfigDialog.show(context);
-                                    if (changed == true && mounted) {
-                                      setState(() {});
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                              'Đã chuyển máy chủ sang: ${ApiService.baseUrl}'),
-                                          backgroundColor: Colors.green,
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  leading: Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: Colors.indigo.shade50,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(Icons.dns_rounded,
-                                        color: Colors.indigo, size: 22),
-                                  ),
-                                  title: Text(
-                                    'Kết nối máy chủ',
-                                    style: GoogleFonts.dongle(
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.textMain,
-                                      height: 1.0,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    ApiService.baseUrl,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ),
-                                  trailing: Icon(Icons.chevron_right_rounded,
-                                      color: Colors.grey.shade400),
-                                ),
-                              ],
                             ],
                           ),
                         ),

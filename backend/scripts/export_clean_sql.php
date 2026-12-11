@@ -71,6 +71,10 @@ $counts = [];
 foreach ($orderedTables as $table) {
     $createRow = $db->query("SHOW CREATE TABLE `{$table}`")->fetch(PDO::FETCH_ASSOC);
     $createSql = $createRow['Create Table'] ?? '';
+    // Normalize MariaDB/MySQL8-specific DDL so the dump imports cleanly on TiDB Cloud, MySQL 8, and MariaDB
+    $createSql = str_replace('COLLATE=utf8mb4_0900_ai_ci', 'COLLATE=utf8mb4_unicode_ci', $createSql);
+    $createSql = preg_replace('/`options`\s+longtext\s+CHARACTER SET utf8mb4\s+COLLATE utf8mb4_bin(?:\s+DEFAULT NULL)?/i', '`options` json DEFAULT NULL', $createSql);
+    $createSql = preg_replace('/,\s*CONSTRAINT\s+`[^`]+`\s+CHECK\s*\(json_valid\(`options`\)\)/i', '', $createSql);
     // Reset AUTO_INCREMENT on empty runtime tables for clean fresh installs
     if (!in_array($table, $dataTables, true) && $table !== 'admin_users') {
         $createSql = preg_replace('/\s+AUTO_INCREMENT=\d+/', '', $createSql);

@@ -1,12 +1,24 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hisuesl/features/learn/models/topic_model.dart';
 import 'package:hisuesl/features/learn/services/api_service.dart';
-import 'package:hisuesl/widgets/server_config_dialog.dart';
+import 'package:hisuesl/features/learn/services/topic_service.dart';
+import 'package:hisuesl/features/learn/widgets/level_topics_view.dart';
+
+class _AlwaysFailTopicService extends TopicService {
+  @override
+  Future<List<TopicModel>> getTopics(
+      {required String level, bool withVocabulary = true}) {
+    return Future.error(Exception('Server unreachable'));
+  }
+}
 
 void main() {
   setUpAll(() {
@@ -162,52 +174,38 @@ void main() {
     });
   });
 
-  group('ServerConfigDialog Widget Tests (360px)', () {
+  group('Client Error UX Guard (No ServerConfig UI on end-user devices)', () {
     testWidgets(
-        'renders cleanly at 360px, verifies healthy URL and saves custom override',
+        'LevelTopicsView shows only retry message and hides server config UI on error',
         (tester) async {
       tester.view.physicalSize = const Size(360, 720);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      dotenv.testLoad(
-        fileInput: 'API_BASE_URL=http://172.16.0.1/hisuesl_backend/api/',
-      );
-      ApiService.healthProbeOverride = (url, timeout) async =>
-          url == 'http://192.168.1.88/hisuesl_backend/api/';
+      final db = FakeFirebaseFirestore();
+      final auth =
+          MockFirebaseAuth(mockUser: MockUser(uid: 'u_err'), signedIn: true);
+      await db.doc('users/u_err').set({'level': 'B1'});
 
-      bool? dialogResult;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: Builder(
-              builder: (ctx) => ElevatedButton(
-                onPressed: () async {
-                  dialogResult = await ServerConfigDialog.show(ctx);
-                },
-                child: const Text('OPEN_CFG'),
-              ),
+            body: LevelTopicsView(
+              firestore: db,
+              auth: auth,
+              topicService: _AlwaysFailTopicService(),
+              builder: (_, level, topics, progress) => const SizedBox.shrink(),
             ),
           ),
         ),
       );
-
-      await tester.tap(find.text('OPEN_CFG'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Cấu hình máy chủ'), findsOneWidget);
-      expect(find.text('USB (8080)'), findsOneWidget);
-      expect(find.text('LDPlayer'), findsOneWidget);
-
-      await tester.enterText(find.byType(TextField), '192.168.1.88');
-      await tester.tap(find.text('KIỂM TRA & LƯU'));
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(dialogResult, isTrue);
-      expect(ApiService.baseUrl, 'http://192.168.1.88/hisuesl_backend/api/');
+      expect(find.text('Không tải được học liệu. Nhấn để thử lại.'),
+          findsOneWidget);
+      expect(find.text('Cấu hình máy chủ'), findsNothing);
+      expect(find.text('Kết nối máy chủ'), findsNothing);
     });
   });
 }

@@ -46,5 +46,11 @@
 ## 4. Trạng thái tổng thể
 - **Cấp độ 1 (`1A–1D`) & Cấp độ 2 (`2A–2D`) đã hoàn tất 100% và vượt qua toàn bộ kiểm thử tự động!**
 - **Bước tiếp theo (chờ test thực tế & trao đổi với người dùng):**
-  1. Test trực tiếp trên **điện thoại thật cắm USB** (đã mở sẵn cầu nối `adb reverse tcp:8080 tcp:80`, hoặc nhập nhanh IP Wi-Fi `192.168.1.118` trong *Cấu hình máy chủ*): kiểm tra tải học liệu tự động, **Speaking 2B** (Flashcard + Quiz với Micro thật), **Hisubot 2C** (3 chế độ + trình độ CEFR thật), **SRS 2A** (*Ôn lại câu sai*).
+  1. Test trực tiếp trên **điện thoại thật cắm USB** (đã mở sẵn cầu nối `adb reverse tcp:8080 tcp:80`): kiểm tra tải học liệu tự động, **Speaking 2B** (Flashcard + Quiz với Micro thật), **Hisubot 2C** (3 chế độ + trình độ CEFR thật), **SRS 2A** (*Ôn lại câu sai*).
   2. Chốt phương án & thực hiện **Giai đoạn cuối — Triển khai Hosting Production** (cùng tuỳ chọn mục tiêu mở rộng nếu còn quỹ thời gian).
+
+---
+
+## 5. Tinh chỉnh bảo mật UX máy con (2026-12-11)
+- **Gỡ bỏ hoàn toàn giao diện *"Cấu hình máy chủ"* / *"Kết nối máy chủ"* khỏi ứng dụng khách (`lib/widgets/server_config_dialog.dart`, [level_topics_view.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/learn/widgets/level_topics_view.dart), [profile_screen.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/home/screens/profile_screen.dart)):** Thiết bị người học (máy con) không hiển thị IP hay cho sửa địa chỉ máy chủ. Khi mất kết nối, màn hình chỉ hiện thông báo gọn **`Không tải được học liệu. Nhấn để thử lại.`** và âm thầm dò lại máy chủ ở nền khi người dùng bấm thử lại.
+- Đã cập nhật test trong [step2d_connection_test.dart](file:///c:/MyFlutterProjects/hisuesl/test/learn/step2d_connection_test.dart) khóa chặt không để lộ nút cấu hình máy chủ trên UI lỗi.

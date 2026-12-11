@@ -1,0 +1,25 @@
+# Keep Render Docker build context minimal (only backend/ is needed)
+.git/
+.github/
+.dart_tool/
+.idea/
+.vscode/
+.env
+build/
+android/
+ios/
+linux/
+macos/
+windows/
+web/
+lib/
+assets/
+test/
+plan/
+update_changes/
+*.sql
+backend/.env
+backend/tests/
+backend/dev_router.php
+backend/uploads/avatars/*
+!backend/uploads/avatars/.gitkeep

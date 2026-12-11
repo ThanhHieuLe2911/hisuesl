@@ -7,7 +7,8 @@ if (!headers_sent()) {
 
 if (session_status() === PHP_SESSION_NONE) {
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (($_SERVER['SERVER_PORT'] ?? '') == 443);
+        || (($_SERVER['SERVER_PORT'] ?? '') == 443)
+        || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     session_start([
         'cookie_httponly' => true,
         'cookie_secure' => $isHttps,

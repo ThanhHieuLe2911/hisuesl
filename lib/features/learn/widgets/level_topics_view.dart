@@ -1,9 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/models/cefr_level.dart';
-import '../../../widgets/server_config_dialog.dart';
 import '../../auth/screens/onboarding_screen.dart';
 import '../models/topic_model.dart';
 import '../models/unit_progress.dart';
@@ -135,42 +133,19 @@ class _LevelContentState extends State<_LevelContent> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            final showServerConfig =
-                kDebugMode || !ApiService.isProductionConfigured;
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _topics = _retryWithAutoDiscover();
-                        });
-                      },
-                      child: const Text(
-                        'Không tải được học liệu. Nhấn để thử lại.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    if (showServerConfig) ...[
-                      const SizedBox(height: 6),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final changed =
-                              await ServerConfigDialog.show(context);
-                          if (changed == true && mounted) {
-                            setState(() {
-                              _topics = _load();
-                            });
-                          }
-                        },
-                        icon: const Icon(Icons.dns_rounded, size: 18),
-                        label: const Text('Cấu hình máy chủ'),
-                      ),
-                    ],
-                  ],
+                child: TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _topics = _retryWithAutoDiscover();
+                    });
+                  },
+                  child: const Text(
+                    'Không tải được học liệu. Nhấn để thử lại.',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             );

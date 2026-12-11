@@ -49,33 +49,76 @@ try {
     }
     $ext = $extMap[$mime];
 
-    $uploadDir = __DIR__ . '/../uploads/avatars';
-    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0770, true)) {
-        throw new RuntimeException('Không thể tạo thư mục lưu ảnh đại diện.', 500);
-    }
-
-    // Safe deterministic filename per user UID (overwrite old avatar to save disk space)
+    // Safe deterministic filename/public_id per user UID (overwrite old avatar to save space)
     $safeName = hash('sha256', $user['uid']);
-    foreach (['jpg', 'png', 'webp'] as $oldExt) {
-        $oldFile = $uploadDir . '/' . $safeName . '.' . $oldExt;
-        if (is_file($oldFile)) @unlink($oldFile);
-    }
 
-    $targetFile = $uploadDir . '/' . $safeName . '.' . $ext;
-    if (file_put_contents($targetFile, $binary, LOCK_EX) === false) {
-        throw new RuntimeException('Không thể lưu ảnh đại diện trên máy chủ.', 500);
-    }
+    // Production cloud storage (Cloudinary Free) when configured — prevents avatar loss on ephemeral containers (Render Free)
+    $cloudName = trim(envValue('CLOUDINARY_CLOUD_NAME', ''));
+    $cloudKey = trim(envValue('CLOUDINARY_API_KEY', ''));
+    $cloudSecret = trim(envValue('CLOUDINARY_API_SECRET', ''));
 
-    // Relative path with cache-busting timestamp so clients always display the newest avatar
-    $relativePath = 'uploads/avatars/' . $safeName . '.' . $ext . '?v=' . time();
+    if ($cloudName !== '' && $cloudKey !== '' && $cloudSecret !== '') {
+        if (!function_exists('curl_init')) {
+            throw new RuntimeException('Máy chủ chưa bật cURL để tải ảnh lên Cloudinary.', 500);
+        }
+        $timestamp = time();
+        $folder = 'hisuesl_avatars';
+        $sigPayload = "folder={$folder}&overwrite=true&public_id={$safeName}&timestamp={$timestamp}{$cloudSecret}";
+        $signature = sha1($sigPayload);
+
+        $ch = curl_init("https://api.cloudinary.com/v1_1/" . rawurlencode($cloudName) . "/image/upload");
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_POSTFIELDS => [
+                'file' => 'data:' . $mime . ';base64,' . base64_encode($binary),
+                'folder' => $folder,
+                'public_id' => $safeName,
+                'overwrite' => 'true',
+                'timestamp' => (string) $timestamp,
+                'api_key' => $cloudKey,
+                'signature' => $signature,
+            ],
+        ]);
+        $rawRes = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_error($ch);
+        curl_close($ch);
+
+        $decodedRes = is_string($rawRes) ? json_decode($rawRes, true) : null;
+        if ($httpCode < 200 || $httpCode >= 300 || !is_array($decodedRes) || empty($decodedRes['secure_url'])) {
+            error_log('HisuESL Cloudinary upload failed: HTTP ' . $httpCode . ' ' . $curlErr . ' ' . (string) $rawRes);
+            throw new RuntimeException('Không thể lưu ảnh đại diện lên kho lưu trữ đám mây.', 502);
+        }
+        $avatarUrl = (string) $decodedRes['secure_url'];
+    } else {
+        $uploadDir = __DIR__ . '/../uploads/avatars';
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0770, true)) {
+            throw new RuntimeException('Không thể tạo thư mục lưu ảnh đại diện.', 500);
+        }
+
+        foreach (['jpg', 'png', 'webp'] as $oldExt) {
+            $oldFile = $uploadDir . '/' . $safeName . '.' . $oldExt;
+            if (is_file($oldFile)) @unlink($oldFile);
+        }
+
+        $targetFile = $uploadDir . '/' . $safeName . '.' . $ext;
+        if (file_put_contents($targetFile, $binary, LOCK_EX) === false) {
+            throw new RuntimeException('Không thể lưu ảnh đại diện trên máy chủ.', 500);
+        }
+
+        // Relative path with cache-busting timestamp so clients always display the newest avatar
+        $avatarUrl = 'uploads/avatars/' . $safeName . '.' . $ext . '?v=' . time();
+    }
 
     // Update app_users if synced
     $db->prepare('UPDATE app_users SET avatar_url = ?, last_active_at = NOW() WHERE uid = ?')
-        ->execute([$relativePath, $user['uid']]);
+        ->execute([$avatarUrl, $user['uid']]);
 
     jsonResponse([
         'success' => true,
-        'avatar_url' => $relativePath,
+        'avatar_url' => $avatarUrl,
         'size' => strlen($binary),
         'mime' => $mime,
     ], 200);
