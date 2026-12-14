@@ -8,6 +8,7 @@ require_once __DIR__ . '/../config/environment.php';
 final class FirebaseAuthService {
     private const CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
     private const CACHE_FILE = __DIR__ . '/../storage/cache/firebase_certs.json';
+    private static ?array $memoryCache = null;
 
     public static function requireUser(PDO $db): array {
         $header = self::authorizationHeader();
@@ -116,9 +117,27 @@ final class FirebaseAuthService {
         ];
     }
 
+    private static function cacheFilePath(): string {
+        $dir = dirname(self::CACHE_FILE);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0770, true);
+        }
+        if (is_dir($dir) && is_writable($dir)) {
+            return self::CACHE_FILE;
+        }
+        return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'hisuesl_firebase_certs.json';
+    }
+
     private static function getCertificate(string $kid): ?string {
+        $now = time();
+        if (self::$memoryCache !== null
+            && isset(self::$memoryCache['certs'][$kid])
+            && (self::$memoryCache['expires_at'] ?? 0) > $now) {
+            return self::$memoryCache['certs'][$kid];
+        }
         $cached = self::readCachedCerts();
-        if (isset($cached['certs'][$kid]) && ($cached['expires_at'] ?? 0) > time()) {
+        if (isset($cached['certs'][$kid]) && ($cached['expires_at'] ?? 0) > $now) {
+            self::$memoryCache = $cached;
             return $cached['certs'][$kid];
         }
         $fresh = self::fetchCerts();
@@ -129,8 +148,9 @@ final class FirebaseAuthService {
     }
 
     private static function readCachedCerts(): array {
-        if (!is_file(self::CACHE_FILE)) return [];
-        $data = json_decode((string) @file_get_contents(self::CACHE_FILE), true);
+        $file = self::cacheFilePath();
+        if (!is_file($file)) return [];
+        $data = json_decode((string) @file_get_contents($file), true);
         return is_array($data) ? $data : [];
     }
 
@@ -158,11 +178,12 @@ final class FirebaseAuthService {
         $certs = json_decode($body, true);
         if (!is_array($certs)) return [];
 
-        $dir = dirname(self::CACHE_FILE);
-        if (!is_dir($dir)) @mkdir($dir, 0770, true);
+        $payload = ['expires_at' => time() + $maxAge, 'certs' => $certs];
+        self::$memoryCache = $payload;
+        $file = self::cacheFilePath();
         @file_put_contents(
-            self::CACHE_FILE,
-            json_encode(['expires_at' => time() + $maxAge, 'certs' => $certs], JSON_UNESCAPED_SLASHES),
+            $file,
+            json_encode($payload, JSON_UNESCAPED_SLASHES),
             LOCK_EX
         );
         return $certs;

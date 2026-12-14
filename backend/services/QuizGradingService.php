@@ -35,16 +35,21 @@ final class QuizGradingService {
         return is_array($ans) ? implode(' ', $ans) : (string) $ans;
     }
 
-    public static function buildExplanation(PDO $db, array $question): string {
+    public static function buildExplanation(PDO $db, array $question, ?array $preloadedVocabByText = null): string {
         $stored = trim((string) ($question['explanation'] ?? ''));
         if ($stored !== '') return $stored;
 
         $display = self::displayAnswer($question);
-        // Try to enrich with matching vocabulary example from the same unit
-        $stmt = $db->prepare('SELECT word, meaning, pronunciation, example_sentence FROM vocabularies
-            WHERE unit_id = ? AND (LOWER(word) = LOWER(?) OR LOWER(meaning) = LOWER(?)) LIMIT 1');
-        $stmt->execute([$question['unit_id'], $display, $display]);
-        $vocab = $stmt->fetch();
+        $vocab = null;
+        if ($preloadedVocabByText !== null) {
+            $vocab = $preloadedVocabByText[mb_strtolower($display)] ?? null;
+        } else {
+            // Try to enrich with matching vocabulary example from the same unit
+            $stmt = $db->prepare('SELECT word, meaning, pronunciation, example_sentence FROM vocabularies
+                WHERE unit_id = ? AND (LOWER(word) = LOWER(?) OR LOWER(meaning) = LOWER(?)) LIMIT 1');
+            $stmt->execute([$question['unit_id'], $display, $display]);
+            $vocab = $stmt->fetch() ?: null;
+        }
         if ($vocab) {
             $ipa = trim((string) ($vocab['pronunciation'] ?? ''));
             $ipaText = $ipa !== '' ? " ($ipa)" : '';
@@ -133,6 +138,24 @@ final class QuizGradingService {
             throw new RuntimeException('Chủ đề và trình độ này chưa có câu hỏi hợp lệ.', 404);
         }
 
+        // Preload unit vocabularies ONCE to avoid N+1 SQL round-trips over cloud TLS (for speaking & explanations)
+        $vStmt = $db->prepare('SELECT id, unit_id, cefr_level, word, meaning, pronunciation, example_sentence
+            FROM vocabularies WHERE unit_id = ?');
+        $vStmt->execute([$unitId]);
+        $unitVocabsById = [];
+        $unitVocabsByText = [];
+        foreach ($vStmt->fetchAll() as $vRow) {
+            $unitVocabsById[(string) $vRow['id']] = $vRow;
+            $wKey = mb_strtolower(trim((string) ($vRow['word'] ?? '')));
+            $mKey = mb_strtolower(trim((string) ($vRow['meaning'] ?? '')));
+            if ($wKey !== '' && !isset($unitVocabsByText[$wKey])) {
+                $unitVocabsByText[$wKey] = $vRow;
+            }
+            if ($mKey !== '' && !isset($unitVocabsByText[$mKey])) {
+                $unitVocabsByText[$mKey] = $vRow;
+            }
+        }
+
         $seen = [];
         $correctCount = 0;
         $totalQuestions = 0;
@@ -148,8 +171,12 @@ final class QuizGradingService {
             if (isset($seen[$qId])) continue; // ignore duplicate question IDs in one attempt
 
             // Handle canonical speaking challenges (`sw_<vocab_id>` / `ss_<vocab_id>`)
-            if (SpeakingGradingService::parseSpeakingId($qId) !== null) {
-                $challenge = SpeakingGradingService::resolveChallenge($db, $qId);
+            $speakingMeta = SpeakingGradingService::parseSpeakingId($qId);
+            if ($speakingMeta !== null) {
+                $vRow = $unitVocabsById[$speakingMeta['vocab_id']] ?? null;
+                $challenge = $vRow !== null
+                    ? SpeakingGradingService::formatChallengeRow($vRow, $qId, $speakingMeta['is_sentence'])
+                    : null;
                 if (!$challenge
                     || (int) $challenge['unit_id'] !== $unitId
                     || strtoupper((string) $challenge['cefr_level']) !== $cefrLevel) {
@@ -223,7 +250,7 @@ final class QuizGradingService {
                     'type' => $q['type'],
                     'user_answer' => $userDisplay,
                     'correct_answer' => self::displayAnswer($q),
-                    'explanation' => self::buildExplanation($db, $q),
+                    'explanation' => self::buildExplanation($db, $q, $unitVocabsByText),
                 ];
             }
             $gradedItems[] = [
@@ -244,6 +271,19 @@ final class QuizGradingService {
             $maxStreak = 0;
         }
 
+        $skippedIds = [];
+        $wrongIds = [];
+        $correctIds = [];
+        foreach ($gradedItems as $g) {
+            if (!empty($g['is_skipped_speaking'])) {
+                $skippedIds[] = $g['question_id'];
+            } elseif (!$g['is_correct']) {
+                $wrongIds[] = $g['question_id'];
+            } else {
+                $correctIds[] = $g['question_id'];
+            }
+        }
+
         $db->beginTransaction();
         try {
             $db->prepare('INSERT INTO quiz_logs
@@ -251,37 +291,62 @@ final class QuizGradingService {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$attemptId, $uid, $unitId, $cefrLevel, $correctCount, $totalQuestions, $accuracy, $passed ? 1 : 0, $pointsEarned, $maxStreak]);
 
-            // Update user_mistakes (Implicit SM-2 / Leitner foundation for Admin analytics & Stage 2 SRS)
-            foreach ($gradedItems as $g) {
-                if (!empty($g['is_skipped_speaking'])) {
-                    // Quiet-room skip: queue for pronunciation review without inflating wrong_count on repeat skips
-                    $db->prepare('INSERT INTO user_mistakes
-                        (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
-                        VALUES (?, ?, ?, ?, 1, 0, 2.50, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())
-                        ON DUPLICATE KEY UPDATE
-                            correct_streak = 0,
-                            interval_days = 1,
-                            next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
-                            last_wrong_at = NOW()')
-                        ->execute([$uid, $g['question_id'], $unitId, $cefrLevel]);
-                } elseif (!$g['is_correct']) {
-                    $db->prepare('INSERT INTO user_mistakes
-                        (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
-                        VALUES (?, ?, ?, ?, 1, 0, 2.30, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())
-                        ON DUPLICATE KEY UPDATE
-                            wrong_count = wrong_count + 1,
-                            correct_streak = 0,
-                            ease_factor = GREATEST(1.30, ease_factor - 0.20),
-                            interval_days = 1,
-                            next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
-                            last_wrong_at = NOW()')
-                        ->execute([$uid, $g['question_id'], $unitId, $cefrLevel]);
-                } else {
-                    // If user previously got this question wrong, advance its review interval
-                    $mStmt = $db->prepare('SELECT id, correct_streak, ease_factor, interval_days FROM user_mistakes WHERE user_uid = ? AND question_id = ?');
-                    $mStmt->execute([$uid, $g['question_id']]);
-                    $m = $mStmt->fetch();
-                    if ($m) {
+            // Batch-upsert quiet-room skipped speaking items (1 SQL round-trip)
+            if (!empty($skippedIds)) {
+                $placeholders = implode(', ', array_fill(0, count($skippedIds), '(?, ?, ?, ?, 1, 0, 2.50, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())'));
+                $params = [];
+                foreach ($skippedIds as $qid) {
+                    $params[] = $uid;
+                    $params[] = $qid;
+                    $params[] = $unitId;
+                    $params[] = $cefrLevel;
+                }
+                $db->prepare("INSERT INTO user_mistakes
+                    (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
+                    VALUES {$placeholders}
+                    ON DUPLICATE KEY UPDATE
+                        correct_streak = 0,
+                        interval_days = 1,
+                        next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                        last_wrong_at = NOW()")
+                    ->execute($params);
+            }
+
+            // Batch-upsert failed items (1 SQL round-trip instead of N queries)
+            if (!empty($wrongIds)) {
+                $placeholders = implode(', ', array_fill(0, count($wrongIds), '(?, ?, ?, ?, 1, 0, 2.30, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())'));
+                $params = [];
+                foreach ($wrongIds as $qid) {
+                    $params[] = $uid;
+                    $params[] = $qid;
+                    $params[] = $unitId;
+                    $params[] = $cefrLevel;
+                }
+                $db->prepare("INSERT INTO user_mistakes
+                    (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
+                    VALUES {$placeholders}
+                    ON DUPLICATE KEY UPDATE
+                        wrong_count = wrong_count + 1,
+                        correct_streak = 0,
+                        ease_factor = GREATEST(1.30, ease_factor - 0.20),
+                        interval_days = 1,
+                        next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                        last_wrong_at = NOW()")
+                    ->execute($params);
+            }
+
+            // Single IN(...) query for correct answers instead of N per-question SELECTs
+            if (!empty($correctIds)) {
+                $inPh = implode(', ', array_fill(0, count($correctIds), '?'));
+                $mStmt = $db->prepare("SELECT id, question_id, correct_streak, ease_factor, interval_days
+                    FROM user_mistakes WHERE user_uid = ? AND question_id IN ({$inPh})");
+                $mStmt->execute([$uid, ...$correctIds]);
+                $matched = $mStmt->fetchAll();
+                if (!empty($matched)) {
+                    $updStmt = $db->prepare('UPDATE user_mistakes
+                        SET correct_streak = ?, ease_factor = ?, interval_days = ?, next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY)
+                        WHERE id = ?');
+                    foreach ($matched as $m) {
                         $nextStreak = (int) $m['correct_streak'] + 1;
                         $nextEase = min(2.80, (float) $m['ease_factor'] + 0.10);
                         $nextInterval = match (true) {
@@ -289,10 +354,7 @@ final class QuizGradingService {
                             $nextStreak === 2 => 7,
                             default => min(60, (int) round((int) $m['interval_days'] * $nextEase)),
                         };
-                        $db->prepare('UPDATE user_mistakes
-                            SET correct_streak = ?, ease_factor = ?, interval_days = ?, next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY)
-                            WHERE id = ?')
-                            ->execute([$nextStreak, $nextEase, $nextInterval, $nextInterval, $m['id']]);
+                        $updStmt->execute([$nextStreak, $nextEase, $nextInterval, $nextInterval, $m['id']]);
                     }
                 }
             }

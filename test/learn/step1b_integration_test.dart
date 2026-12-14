@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -14,11 +15,13 @@ void main() {
   String? capturedAuthHeader;
   Map<String, dynamic>? capturedChatBody;
   Map<String, dynamic>? capturedSyncBody;
+  late Completer<Map<String, dynamic>> syncCompleter;
 
   setUp(() async {
     capturedAuthHeader = null;
     capturedChatBody = null;
     capturedSyncBody = null;
+    syncCompleter = Completer<Map<String, dynamic>>();
     ApiService.tokenProviderOverride = () async => 'mock-firebase-id-token';
 
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -85,6 +88,10 @@ void main() {
         request.response.write(jsonEncode({'error': 'not found'}));
       }
       await request.response.close();
+      if (request.uri.path.endsWith('/api/users/sync') &&
+          !syncCompleter.isCompleted) {
+        syncCompleter.complete(body);
+      }
     });
   });
 
@@ -167,10 +174,12 @@ void main() {
     expect(lbDoc['name'], 'Học viên A');
     expect(lbDoc.containsKey('email'), isFalse);
 
-    // Backend MySQL profile synced immediately with updated day_streak = 2
+    // Backend MySQL profile synced in background (non-blocking) with updated day_streak = 2
+    final synced =
+        await syncCompleter.future.timeout(const Duration(seconds: 3));
     expect(capturedSyncBody, isNotNull);
-    expect(capturedSyncBody!['day_streak'], 2);
-    expect(capturedSyncBody!['total_points'], 190);
+    expect(synced['day_streak'], 2);
+    expect(synced['total_points'], 190);
   });
 
   test('ApiService.postSseStream parses SSE chunks and sends Bearer + multi-turn history', () async {

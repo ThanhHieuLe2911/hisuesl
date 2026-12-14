@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart'; // [MỚI] Import để đọc cài đặt âm thanh
 import '../../../core/constants/app_colors.dart';
 import '../models/question_model.dart';
+import '../models/vocab_model.dart';
 import '../services/question_service.dart';
 import '../services/quiz_service.dart';
 import '../services/topic_service.dart';
@@ -173,21 +174,20 @@ class _QuizScreenState extends State<QuizScreen> {
         _showOutOfHeartsDialog(onEntry: true);
         return;
       }
-      final questions = await _questionService.getQuestionsByUnit(widget.unitId,
-          level: widget.level);
-      List<SpeakingChallenge> speakingChallenges = const [];
-      try {
-        final vocabs = await _topicService.getVocabulariesByUnit(
+      final questionsFuture = _questionService.getQuestionsByUnit(
           widget.unitId,
-          level: widget.level,
-        );
-        speakingChallenges = PronunciationEvaluator.buildChallengesFromVocab(
-          vocabs,
-          maxCount: 2,
-        );
-      } catch (_) {
-        speakingChallenges = const [];
-      }
+          level: widget.level);
+      final vocabsFuture = _topicService
+          .getVocabulariesByUnit(widget.unitId, level: widget.level)
+          .catchError((_) => <VocabModel>[]);
+      final questions = await questionsFuture;
+      final vocabs = await vocabsFuture;
+      final speakingChallenges = vocabs.isNotEmpty
+          ? PronunciationEvaluator.buildChallengesFromVocab(
+              vocabs,
+              maxCount: 2,
+            )
+          : const <SpeakingChallenge>[];
       if (!mounted) return;
       questions.shuffle();
       final selectedQuestions = questions.take(10).toList();
@@ -1111,7 +1111,7 @@ class _QuizScreenState extends State<QuizScreen> {
   // --- SỬA LỖI ÂM THANH KẾT THÚC ---
   Future<void> _finishQuiz() async {
     if (_savingResult) return;
-    _savingResult = true;
+    setState(() => _savingResult = true);
     final int localTotal =
         _gradedTotalCount > 0 ? _gradedTotalCount : _questions.length;
     try {
@@ -1137,6 +1137,7 @@ class _QuizScreenState extends State<QuizScreen> {
       }
     } catch (_) {
       if (!mounted) return;
+      setState(() => _savingResult = false);
       final retry = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
@@ -1150,11 +1151,14 @@ class _QuizScreenState extends State<QuizScreen> {
                       child: const Text('Thử lại'))
                 ],
               ));
-      _savingResult = false;
       if (retry == true && mounted) await _finishQuiz();
       return;
     } finally {
-      _savingResult = false;
+      if (mounted) {
+        setState(() => _savingResult = false);
+      } else {
+        _savingResult = false;
+      }
     }
 
     // [MỚI] Check cài đặt âm thanh
@@ -1421,7 +1425,9 @@ class _QuizScreenState extends State<QuizScreen> {
           ],
         ),
       ),
-      body: Column(
+      body: Stack(
+        children: [
+          Column(
         children: [
           Expanded(
             child: SingleChildScrollView(
@@ -1552,6 +1558,48 @@ class _QuizScreenState extends State<QuizScreen> {
                     ),
             ),
           )
+        ],
+      ),
+          if (_savingResult)
+            Positioned.fill(
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.35),
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 18),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.15),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(
+                            color: AppColors.primary),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Đang lưu kết quả...',
+                          style: GoogleFonts.dongle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textMain,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     ),

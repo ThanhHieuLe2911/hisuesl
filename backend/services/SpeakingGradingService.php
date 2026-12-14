@@ -103,9 +103,13 @@ final class SpeakingGradingService {
             return null;
         }
 
+        return self::formatChallengeRow($row, $speakingId, $parsed['is_sentence']);
+    }
+
+    public static function formatChallengeRow(array $row, string $speakingId, bool $wantSentence): ?array {
         $word = trim((string) ($row['word'] ?? ''));
         $example = trim((string) ($row['example_sentence'] ?? ''));
-        $isSentence = $parsed['is_sentence'] && $example !== '';
+        $isSentence = $wantSentence && $example !== '';
         $targetText = $isSentence ? $example : $word;
         if ($targetText === '') {
             return null;

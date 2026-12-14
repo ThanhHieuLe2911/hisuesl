@@ -233,6 +233,15 @@ check($content->find('vocabularies', $vBatch1)['type'] === 'phrase', 'Obscure in
 check($qMc === "q{$qTopic}_A1_01", 'Question gets ordered sequential ID q{unit}_{level}_{seq}');
 $batchRes = $apiJson('GET', "/api/vocabularies?ids={$vBatch1},{$vBatch2}");
 check($batchRes['status'] === 200 && count($batchRes['json']) === 2, 'GET /api/vocabularies?ids=... batch lookup works');
+$embedTopics = $apiJson('GET', '/api/topics?level=A1&include_vocab=1');
+$foundEmbedded = false;
+foreach (($embedTopics['json'] ?? []) as $et) {
+    if ((int) ($et['id'] ?? 0) === $qTopic && is_array($et['vocabularies'] ?? null) && count($et['vocabularies']) >= 1) {
+        $foundEmbedded = true;
+        break;
+    }
+}
+check($embedTopics['status'] === 200 && $foundEmbedded, 'GET /api/topics?level=A1&include_vocab=1 returns embedded vocabularies in 1 request');
 
 // 6b. Speaking Quiz Grading (failed speaking counts as wrong; quiet-room skip queues review without accuracy penalty) & SRS Speaking Review
 $swId = 'sw_' . $vBatch1;

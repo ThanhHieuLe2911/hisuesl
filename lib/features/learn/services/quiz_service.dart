@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/models/cefr_level.dart';
@@ -264,7 +265,7 @@ class QuizService {
         return "success";
       });
       if (result == "success") {
-        await _syncProfileToBackend();
+        unawaited(_syncProfileToBackend());
       }
       return result;
     } catch (e) {
@@ -434,7 +435,8 @@ class QuizService {
       transaction.set(leaderboardRef, lbPayload, SetOptions(merge: true));
     });
 
-    await _syncProfileToBackend();
+    // Run profile sync (dayStreak) in background so finish dialog opens faster
+    unawaited(_syncProfileToBackend());
 
     return QuizSubmitResult(
       correctCount: finalCorrect,

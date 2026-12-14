@@ -29,10 +29,10 @@ date.timezone = Asia/Ho_Chi_Minh\n' > /usr/local/etc/php/conf.d/hisuesl.ini
 WORKDIR /var/www/html
 COPY backend/ /var/www/html/
 
-# Remove dev/test artifacts and prepare writable uploads directory
+# Remove dev/test artifacts and prepare writable uploads + cache directories
 RUN rm -rf /var/www/html/.env /var/www/html/tests /var/www/html/dev_router.php /var/www/html/storage/tests \
-    && mkdir -p /var/www/html/uploads/avatars \
-    && chown -R www-data:www-data /var/www/html/uploads
+    && mkdir -p /var/www/html/uploads/avatars /var/www/html/storage/cache \
+    && chown -R www-data:www-data /var/www/html/uploads /var/www/html/storage
 
 ENV PORT=10000
 EXPOSE 10000

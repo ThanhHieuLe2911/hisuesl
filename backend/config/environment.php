@@ -34,7 +34,8 @@ function connectDatabase(?string $database = null): PDO {
     // Optional TLS for managed cloud MySQL (TiDB Cloud Serverless, Aiven, etc.)
     $sslMode = strtolower(trim(envValue('DB_SSL', '')));
     $sslCa = trim(envValue('DB_SSL_CA', ''));
-    if ($sslCa !== '' || in_array($sslMode, ['1', 'true', 'yes', 'required', 'on'], true)) {
+    $isCloudSsl = $sslCa !== '' || in_array($sslMode, ['1', 'true', 'yes', 'required', 'on'], true);
+    if ($isCloudSsl) {
         if ($sslCa === '') {
             foreach (['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt'] as $candidate) {
                 if (is_file($candidate)) {
@@ -51,10 +52,25 @@ function connectDatabase(?string $database = null): PDO {
         }
     }
 
-    return new PDO(
-        "mysql:host=$host;port=$port;dbname=$database;charset=utf8mb4",
-        envValue('DB_USER', 'root'),
-        envValue('DB_PASS'),
-        $options
-    );
+    // Reuse TLS MySQL connection across Apache requests in cloud production (saves ~150-300ms TLS handshake/request)
+    $usePersistent = PHP_SAPI !== 'cli' && $isCloudSsl && envValue('DB_PERSISTENT', '1') !== '0';
+    if ($usePersistent) {
+        $options[PDO::ATTR_PERSISTENT] = true;
+    }
+
+    $dsn = "mysql:host=$host;port=$port;dbname=$database;charset=utf8mb4";
+    $user = envValue('DB_USER', 'root');
+    $pass = envValue('DB_PASS');
+    $pdo = new PDO($dsn, $user, $pass, $options);
+
+    if ($usePersistent) {
+        try {
+            $pdo->query('SELECT 1');
+        } catch (PDOException) {
+            unset($options[PDO::ATTR_PERSISTENT]);
+            $pdo = new PDO($dsn, $user, $pass, $options);
+        }
+    }
+
+    return $pdo;
 }
