@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
 import 'package:hisuesl/features/speaking/services/speech_service.dart';
 import 'package:hisuesl/widgets/ipa_text.dart';
+import 'package:hisuesl/widgets/safe_dongle_text.dart';
 import '../models/srs_item.dart';
 import '../services/srs_service.dart';
 import 'srs_review_screen.dart';
@@ -380,7 +381,7 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
                   color: statusBg,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text(
+                child: SafeDongleText(
                   statusText,
                   style: GoogleFonts.dongle(
                     fontSize: 18,
@@ -482,7 +483,7 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
                   : null,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
+                child: SafeDongleText(
                   canStart ? btnLabel : 'CHƯA CÓ CÂU PHÙ HỢP',
                   style: GoogleFonts.dongle(
                     fontSize: 28,

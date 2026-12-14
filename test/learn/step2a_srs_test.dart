@@ -14,6 +14,7 @@ import 'package:hisuesl/features/srs/models/srs_item.dart';
 import 'package:hisuesl/features/srs/screens/srs_overview_screen.dart';
 import 'package:hisuesl/features/srs/screens/srs_review_screen.dart';
 import 'package:hisuesl/features/srs/services/srs_service.dart';
+import 'package:hisuesl/widgets/safe_dongle_text.dart';
 
 class _FakeSrsSpeechRecognizer implements SpeechRecognizerAdapter {
   final String scriptedResult;
@@ -737,7 +738,7 @@ void main() {
     expect(find.text('Đã xong lượt ôn hôm nay!'), findsOneWidget);
     expect(find.text('Đạt từ 70% trở lên để nhận +1 tim miễn phí ♥'),
         findsOneWidget);
-    expect(find.text('ÔN 2 CÂU CẦN ƯU TIÊN'), findsOneWidget);
+    expect(find.bySemanticsLabel('ÔN 2 CÂU CẦN ƯU TIÊN'), findsOneWidget);
 
     // Scroll to verify mistake cards render with clean "Chủ đề: ..." and priority tier badge
     final scrollable = find.byType(Scrollable).first;
@@ -747,7 +748,12 @@ void main() {
       scrollable: scrollable,
     );
     expect(find.text('Chủ đề: Thời tiết'), findsOneWidget);
-    expect(find.text('Ưu tiên cao • 1 ngày'), findsWidgets);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is SafeDongleText && w.text == 'Ưu tiên cao • 1 ngày',
+      ),
+      findsWidgets,
+    );
     await tester.scrollUntilVisible(
       find.text('Chủ đề: Chào hỏi'),
       150,
@@ -767,8 +773,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('ÔN 1 CÂU CẦN ƯU TIÊN'), findsOneWidget);
+    expect(find.bySemanticsLabel('ÔN 1 CÂU CẦN ƯU TIÊN'), findsOneWidget);
     expect(find.text('Chủ đề: Chào hỏi'), findsNothing);
+  });
+
+  test('SafeDongleText splits Ưu/ƯU/ưu into separate shaping runs cleanly', () {
+    expect(
+      SafeDongleText.splitShapingRuns('ÔN 5 CÂU CẦN ƯU TIÊN'),
+      ['ÔN 5 CÂU CẦN Ư', 'U TIÊN'],
+    );
+    expect(
+      SafeDongleText.splitShapingRuns('Ưu tiên cao • 1 ngày'),
+      ['Ư', 'u tiên cao • 1 ngày'],
+    );
+    expect(
+      SafeDongleText.splitShapingRuns('Đang lưu kết quả'),
+      ['Đang lư', 'u kết quả'],
+    );
+    expect(
+      SafeDongleText.splitShapingRuns('ÔN 5 CÂU NGAY'),
+      ['ÔN 5 CÂU NGAY'],
+    );
   });
 
   test('SrsItem.priorityLabel reflects 4-stage 1-3-7-10-14 ladder accurately', () {
