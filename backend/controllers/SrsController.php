@@ -18,7 +18,11 @@ try {
         $body = jsonInput();
         $questionId = (string) ($body['question_id'] ?? '');
         $answer = $body['answer'] ?? '';
-        $result = SrsService::submitReview($db, $user['uid'], $questionId, $answer);
+        $isRetry = !empty($body['is_retry']);
+        $result = SrsService::submitReview($db, $user['uid'], $questionId, $answer, $isRetry);
+        jsonResponse($result, 200);
+    } elseif ($action === 'claim-heart') {
+        $result = SrsService::claimDailyHeartRecovery($db, $user['uid']);
         jsonResponse($result, 200);
     } else {
         jsonResponse(['error' => 'Endpoint not found'], 404);

@@ -42,6 +42,7 @@ $routes = [
     'users:mistakes'  => [['GET'],  'User'],
     'srs:queue'       => [['GET'],  'Srs'],
     'srs:review'      => [['POST'], 'Srs'],
+    'srs:claim-heart' => [['POST'], 'Srs'],
     'avatar:'         => [['POST'], 'Avatar'],
 ];
 

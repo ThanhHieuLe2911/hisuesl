@@ -48,7 +48,15 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
 
   int _currentIndex = 0;
   int _correctCount = 0;
+  int _dueCorrectCount = 0;
   int _reviewedCount = 0;
+  bool _sessionHasDueItems = false;
+  bool _inRemediationRound = false;
+  int _remediatedFixedCount = 0;
+  final List<SrsItem> _retryQueue = [];
+  final Map<String, int> _remediationAttempts = {};
+  static const int _maxRemediationAttempts = 2;
+
   bool _isChecked = false;
   bool _submitting = false;
   bool _finishing = false;
@@ -114,7 +122,13 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
         _items = res.items;
         _currentIndex = 0;
         _correctCount = 0;
+        _dueCorrectCount = 0;
         _reviewedCount = 0;
+        _sessionHasDueItems = res.items.any((it) => it.isDue);
+        _inRemediationRound = false;
+        _remediatedFixedCount = 0;
+        _retryQueue.clear();
+        _remediationAttempts.clear();
         _isLoading = false;
       });
       if (_items.isNotEmpty) {
@@ -209,7 +223,11 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     final item = _items[_currentIndex];
     SrsReviewResult result;
     try {
-      result = await _srsService.submitReview(item.questionId, rawAnswer);
+      result = await _srsService.submitReview(
+        item.questionId,
+        rawAnswer,
+        isRetry: _inRemediationRound,
+      );
     } catch (e) {
       if (mounted) {
         setState(() => _submitting = false);
@@ -230,8 +248,28 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     setState(() {
       _isChecked = true;
       _submitting = false;
-      _reviewedCount++;
-      if (result.isCorrect) _correctCount++;
+      if (!_inRemediationRound) {
+        _reviewedCount++;
+        if (result.isCorrect) {
+          _correctCount++;
+          if (item.isDue && result.scheduleUpdated) {
+            _dueCorrectCount++;
+          }
+        } else {
+          // Immediate Remediation (Duolingo-style): queue missed item for end-of-session retry
+          _retryQueue.add(item);
+        }
+      } else {
+        if (result.isCorrect) {
+          _remediatedFixedCount++;
+        } else {
+          final used = (_remediationAttempts[item.questionId] ?? 0) + 1;
+          _remediationAttempts[item.questionId] = used;
+          if (used < _maxRemediationAttempts) {
+            _retryQueue.add(item);
+          }
+        }
+      }
     });
 
     if (isSoundEnabled) {
@@ -249,9 +287,27 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     final bool isCorrect = result.isCorrect;
     final Color color = isCorrect ? Colors.green : Colors.orange.shade800;
     final Color bg = isCorrect ? Colors.green.shade50 : Colors.orange.shade50;
-    final String scheduleMsg = isCorrect
-        ? 'Ghi nhớ tốt! Sẽ nhắc ôn lại sau ${result.intervalDays} ngày'
-        : 'Sẽ nhắc ôn lại sau ${result.intervalDays} ngày để nhớ chắc hơn';
+    final String scheduleMsg;
+    if (_inRemediationRound) {
+      scheduleMsg = isCorrect
+          ? 'Đã sửa đúng! Hệ thống sẽ nhắc lại sau 1 ngày để nhớ chắc.'
+          : 'Hãy ghi nhớ đáp án đúng — hệ thống sẽ nhắc lại vào ngày mai.';
+    } else if (isCorrect && result.isEarlyReview && !result.scheduleUpdated) {
+      scheduleMsg =
+          'Luyện thêm tự do — giữ nguyên lịch ôn sau ${result.intervalDays} ngày';
+    } else if (isCorrect) {
+      scheduleMsg =
+          'Ghi nhớ tốt! Sẽ nhắc ôn lại sau ${result.intervalDays} ngày';
+    } else {
+      scheduleMsg =
+          'Sẽ sửa lại ngay cuối buổi và nhắc ôn tiếp sau ${result.intervalDays} ngày';
+    }
+
+    final String nextButtonLabel = _currentIndex < _items.length - 1
+        ? 'TIẾP TỤC'
+        : (_retryQueue.isNotEmpty
+            ? 'SỬA ${_retryQueue.length} CÂU VỪA NHẦM'
+            : 'HOÀN TẤT ÔN TẬP');
 
     showModalBottomSheet(
       context: context,
@@ -364,9 +420,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                         _moveToNext();
                       },
                       child: Text(
-                        _currentIndex < _items.length - 1
-                            ? 'TIẾP TỤC'
-                            : 'HOÀN TẤT ÔN TẬP',
+                        nextButtonLabel,
                         style: GoogleFonts.dongle(
                           fontSize: 28,
                           color: Colors.white,
@@ -388,6 +442,14 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     if (_currentIndex < _items.length - 1) {
       setState(() => _currentIndex++);
       _setupCurrentItem();
+    } else if (_retryQueue.isNotEmpty) {
+      setState(() {
+        _items = List<SrsItem>.from(_retryQueue);
+        _retryQueue.clear();
+        _currentIndex = 0;
+        _inRemediationRound = true;
+      });
+      _setupCurrentItem();
     } else {
       _finishSession();
     }
@@ -398,12 +460,15 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     _finishing = true;
 
     final int totalSubmitted = _reviewedCount;
+    final bool isEarlyPractice = !_sessionHasDueItems;
     SrsSessionReward reward;
     try {
       reward = await _srsService.completeSessionReward(
         correctCount: _correctCount,
         totalCount: totalSubmitted,
+        dueCorrectCount: _dueCorrectCount,
         recoverHeart: widget.forHeartRecovery,
+        isEarlyPractice: isEarlyPractice,
       );
       // Refresh SRS queue summary & reschedule local reminder notification
       try {
@@ -481,11 +546,47 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _summaryStat(
-                            'Điểm ôn', '+${reward.pointsEarned}', Colors.green),
+                        child: isEarlyPractice
+                            ? _summaryStat('Chế độ', 'Luyện thêm', Colors.teal)
+                            : _summaryStat('Điểm ôn', '+${reward.pointsEarned}',
+                                Colors.green),
                       ),
                     ],
                   ),
+                if (_remediatedFixedCount > 0) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.green.shade200),
+                    ),
+                    child: Text(
+                      'Đã sửa đúng $_remediatedFixedCount câu vừa nhầm!',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.dongle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.green.shade800,
+                        height: 1.0,
+                      ),
+                    ),
+                  ),
+                ],
+                if (isEarlyPractice && !reward.heartRecovered) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Ôn đúng hạn để nhận thêm điểm thưởng và nâng lịch nhớ dài hơn.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.dongle(
+                      fontSize: 21,
+                      color: Colors.grey.shade600,
+                      height: 1.1,
+                    ),
+                  ),
+                ],
                 if (reward.heartRecovered) ...[
                   const SizedBox(height: 14),
                   Container(
@@ -515,6 +616,17 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                ] else if (reward.heartCapReached) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Bạn đã nhận tối đa 2 tim miễn phí từ ôn tập hôm nay.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.dongle(
+                      fontSize: 22,
+                      color: Colors.orange.shade800,
+                      height: 1.1,
                     ),
                   ),
                 ] else if (widget.forHeartRecovery && !reward.passed) ...[
@@ -748,7 +860,8 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                     padding: EdgeInsets.zero,
                     lineHeight: 12.0,
                     percent: (_currentIndex + 1) / _items.length,
-                    progressColor: Colors.indigo,
+                    progressColor:
+                        _inRemediationRound ? Colors.orange : Colors.indigo,
                     backgroundColor: Colors.grey.shade200,
                     barRadius: const Radius.circular(10),
                     animation: true,
@@ -804,6 +917,12 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                       spacing: 8,
                       runSpacing: 6,
                       children: [
+                        if (_inRemediationRound)
+                          _metaChip(
+                            'Sửa lại câu vừa nhầm',
+                            Colors.orange.shade50,
+                            Colors.orange.shade800,
+                          ),
                         _metaChip(
                           '${currentItem.unitTitle} • ${currentItem.cefrLevel}',
                           Colors.indigo.shade50,
@@ -823,6 +942,12 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                           Colors.purple.shade50,
                           Colors.purple.shade700,
                         ),
+                        if (!_sessionHasDueItems && !_inRemediationRound)
+                          _metaChip(
+                            'Luyện thêm • Giữ nguyên lịch',
+                            Colors.teal.shade50,
+                            Colors.teal.shade800,
+                          ),
                         if (widget.forHeartRecovery)
                           _metaChip(
                             'Đạt ≥60% nhận +1 tim ♥',
@@ -833,12 +958,16 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      currentItem.isSpeaking
-                          ? 'Ôn phát âm • Câu ${_currentIndex + 1}/${_items.length}'
-                          : 'Câu ôn ${_currentIndex + 1}/${_items.length}',
+                      _inRemediationRound
+                          ? 'Sửa lại câu nhầm • ${_currentIndex + 1}/${_items.length}'
+                          : (currentItem.isSpeaking
+                              ? 'Ôn phát âm • Câu ${_currentIndex + 1}/${_items.length}'
+                              : 'Câu ôn ${_currentIndex + 1}/${_items.length}'),
                       style: GoogleFonts.dongle(
                         fontSize: 24,
-                        color: Colors.grey,
+                        color: _inRemediationRound
+                            ? Colors.orange.shade800
+                            : Colors.grey,
                         height: 1.0,
                       ),
                     ),
@@ -947,7 +1076,9 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
   }
 
   Widget _buildEmptyState() {
-    final bool hasUpcoming = _summary.totalMistakes > 0 && !_includeUpcoming;
+    final bool hasUpcoming = _summary.upcomingCount > 0 && !_includeUpcoming;
+    final bool allMastered =
+        _summary.activeCount == 0 && _summary.masteredCount > 0;
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -970,17 +1101,21 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                hasUpcoming
+                hasUpcoming || allMastered
                     ? Icons.check_circle_outline_rounded
                     : Icons.auto_awesome_rounded,
                 size: 80,
-                color: hasUpcoming ? Colors.green : AppColors.primary,
+                color: hasUpcoming || allMastered
+                    ? Colors.green
+                    : AppColors.primary,
               ),
               const SizedBox(height: 16),
               Text(
-                hasUpcoming
-                    ? 'Đã hoàn thành lượt ôn hôm nay!'
-                    : 'Chưa có lỗi sai nào cần ôn!',
+                allMastered
+                    ? 'Bạn đã nhớ vững toàn bộ câu sai!'
+                    : (hasUpcoming
+                        ? 'Đã hoàn thành lượt ôn hôm nay!'
+                        : 'Chưa có lỗi sai nào cần ôn!'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dongle(
                   fontSize: 36,
@@ -991,9 +1126,11 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                hasUpcoming
-                    ? 'Hệ thống đang theo dõi ${_summary.totalMistakes} câu (${_summary.masteredCount} câu đã nắm vững). Bạn có thể ôn sớm ngay bây giờ nếu muốn.'
-                    : 'Mỗi khi làm sai trong bài kiểm tra, câu hỏi sẽ tự động được lưu vào đây để bạn ôn lại cho nhớ chắc hơn.',
+                allMastered
+                    ? 'Tuyệt vời! Bạn đã ôn vững tất cả ${_summary.masteredCount} câu từng làm sai trước đây.'
+                    : (hasUpcoming
+                        ? 'Còn ${_summary.upcomingCount} câu chờ lịch nhắc lại (sau ${_summary.daysUntilNextDue()} ngày). Bạn có thể luyện thêm tự do ngay bây giờ nếu muốn.'
+                        : 'Mỗi khi làm sai trong bài kiểm tra, câu hỏi sẽ tự động được lưu vào đây để bạn ôn lại cho nhớ chắc hơn.'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dongle(
                   fontSize: 24,
@@ -1016,7 +1153,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                       _loadQueue();
                     },
                     child: Text(
-                      'ÔN SỚM NGAY',
+                      'LUYỆN THÊM NGAY',
                       style: GoogleFonts.dongle(
                         fontSize: 28,
                         color: Colors.white,

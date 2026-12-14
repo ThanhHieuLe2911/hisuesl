@@ -184,37 +184,85 @@ $mistakesAfterForfeit = $apiJson('GET', '/api/users/mistakes', null, $jwt);
 check($mistakesAfterForfeit['status'] === 200 && count($mistakesAfterForfeit['json']['mistakes']) === 2
     && ($mistakesAfterForfeit['json']['summary']['total_mistakes'] ?? 0) === 2, 'Forfeit attempt records wrong answers and summary into user_mistakes');
 
-// 5b. Stage 2A SRS Queue & SM-2/Leitner Review Progression
+// 5b. Stage 2A SRS Queue, Anti-Bypass SM-2, Graduation & Daily Heart Cap
 $srsQueue = $apiJson('GET', '/api/srs/queue?limit=10&include_upcoming=1', null, $jwt);
 check($srsQueue['status'] === 200
     && count($srsQueue['json']['items'] ?? []) === 2
     && !array_key_exists('correct_answer', $srsQueue['json']['items'][0] ?? [])
-    && ($srsQueue['json']['summary']['total_mistakes'] ?? 0) === 2, 'GET /api/srs/queue returns upcoming items without leaking correct_answer');
+    && ($srsQueue['json']['summary']['total_mistakes'] ?? 0) === 2
+    && ($srsQueue['json']['summary']['active_count'] ?? 0) === 2
+    && ($srsQueue['json']['summary']['upcoming_count'] ?? 0) === 2
+    && ($srsQueue['json']['summary']['due_count'] ?? -1) === 0
+    && ($srsQueue['json']['summary']['can_recover_heart'] ?? false) === true, 'GET /api/srs/queue returns active/upcoming summary without leaking correct_answer');
 
-// Review 1 (correct): streak 0->1, interval 1->3 days, EF 2.30->2.40
+// Early review BEFORE due date must NOT advance SM-2 streak or interval (anti-bypass!)
+$revEarly = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'cat'], $jwt);
+check($revEarly['status'] === 200
+    && $revEarly['json']['is_correct'] === true
+    && ($revEarly['json']['schedule_updated'] ?? true) === false
+    && ($revEarly['json']['review_mode'] ?? '') === 'early'
+    && ($revEarly['json']['srs']['correct_streak'] ?? -1) === 0
+    && ($revEarly['json']['srs']['interval_days'] ?? 0) === 1, 'SRS early review before due date preserves SM-2 spacing (anti-bypass)');
+
+$makeDue = function (string $qid) use ($db, $uid): void {
+    $db->prepare('UPDATE user_mistakes SET next_review_at = DATE_SUB(NOW(), INTERVAL 1 HOUR) WHERE user_uid = ? AND question_id = ?')
+        ->execute([$uid, $qid]);
+};
+
+// Review 1 (due + correct): streak 0->1, interval 1->3 days, EF 2.30->2.40
+$makeDue($qType);
 $rev1 = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'cat'], $jwt);
 check($rev1['status'] === 200 && $rev1['json']['is_correct'] === true
+    && ($rev1['json']['schedule_updated'] ?? false) === true
+    && ($rev1['json']['review_mode'] ?? '') === 'due'
     && ($rev1['json']['srs']['correct_streak'] ?? 0) === 1
     && ($rev1['json']['srs']['interval_days'] ?? 0) === 3
-    && ($rev1['json']['srs']['mastery_stage'] ?? '') === 'reviewing', 'SRS review #1 advances interval to 3 days');
+    && ($rev1['json']['srs']['mastery_stage'] ?? '') === 'reviewing', 'SRS due review #1 advances interval to 3 days');
 
-// Review 2 (correct): streak 1->2, interval 3->7 days
+// Review 2 (due + correct): streak 1->2, interval 3->7 days
+$makeDue($qType);
 $rev2 = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'cat'], $jwt);
 check($rev2['status'] === 200 && ($rev2['json']['srs']['correct_streak'] ?? 0) === 2
-    && ($rev2['json']['srs']['interval_days'] ?? 0) === 7, 'SRS review #2 advances interval to 7 days');
+    && ($rev2['json']['srs']['interval_days'] ?? 0) === 7, 'SRS due review #2 advances interval to 7 days');
 
-// Review 3 (correct): streak 2->3, interval >= 14 days, mastered!
+// Review 3 (due + correct): streak 2->3, interval >= 14 days, mastered & graduated out of active queue!
+$makeDue($qType);
 $rev3 = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'cat'], $jwt);
 check($rev3['status'] === 200 && ($rev3['json']['srs']['correct_streak'] ?? 0) === 3
     && ($rev3['json']['srs']['interval_days'] ?? 0) >= 14
-    && ($rev3['json']['srs']['mastery_stage'] ?? '') === 'mastered', 'SRS review #3 reaches mastered stage (>=14 days)');
+    && ($rev3['json']['srs']['mastery_stage'] ?? '') === 'mastered', 'SRS due review #3 reaches mastered stage (>=14 days)');
 
-// Wrong review resets streak=0 and interval=1 day
+$queueAfterMaster = $apiJson('GET', '/api/srs/queue?limit=10&include_upcoming=1', null, $jwt);
+check($queueAfterMaster['status'] === 200
+    && ($queueAfterMaster['json']['summary']['mastered_count'] ?? 0) === 1
+    && ($queueAfterMaster['json']['summary']['active_count'] ?? 0) === 1
+    && count($queueAfterMaster['json']['items'] ?? []) === 1
+    && ($queueAfterMaster['json']['items'][0]['question_id'] ?? '') === $qArr, 'Mastered question graduates out of active SRS queue and counts');
+
+// Wrong review resets streak=0 and interval=1 day; in-session retry grades right without mutating 1-day schedule
 $revFail = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'wrong'], $jwt);
 check($revFail['status'] === 200 && $revFail['json']['is_correct'] === false
+    && ($revFail['json']['schedule_updated'] ?? false) === true
     && ($revFail['json']['srs']['correct_streak'] ?? -1) === 0
     && ($revFail['json']['srs']['interval_days'] ?? 0) === 1
     && ($revFail['json']['srs']['mastery_stage'] ?? '') === 'learning', 'SRS wrong review resets streak and interval to 1 day');
+
+$revRetry = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'cat', 'is_retry' => true], $jwt);
+check($revRetry['status'] === 200
+    && $revRetry['json']['is_correct'] === true
+    && ($revRetry['json']['schedule_updated'] ?? true) === false
+    && ($revRetry['json']['review_mode'] ?? '') === 'retry'
+    && ($revRetry['json']['srs']['correct_streak'] ?? -1) === 0
+    && ($revRetry['json']['srs']['interval_days'] ?? 0) === 1, 'SRS in-session remediation retry grades right without overriding 1-day schedule');
+
+// Daily free-heart recovery cap: max 2 claims/day, 3rd blocked cleanly
+$hc1 = $apiJson('POST', '/api/srs/claim-heart', [], $jwt);
+$hc2 = $apiJson('POST', '/api/srs/claim-heart', [], $jwt);
+$hc3 = $apiJson('POST', '/api/srs/claim-heart', [], $jwt);
+check($hc1['status'] === 200 && ($hc1['json']['allowed'] ?? false) === true && ($hc1['json']['remaining'] ?? -1) === 1
+    && $hc2['status'] === 200 && ($hc2['json']['allowed'] ?? false) === true && ($hc2['json']['remaining'] ?? -1) === 0
+    && $hc3['status'] === 200 && ($hc3['json']['allowed'] ?? true) === false && ($hc3['json']['remaining'] ?? -1) === 0, 'POST /api/srs/claim-heart enforces max 2 free hearts per day');
+$db->prepare('DELETE FROM api_rate_limits WHERE bucket_key LIKE ?')->execute(['srs_heart:' . $uid . ':%']);
 
 // 6. Vocabulary batch lookup (?ids=...) + clean sequential IDs + interj normalization
 $vBatch1 = $content->save('vocabularies', [
@@ -281,11 +329,13 @@ check($srsSpeakFail['status'] === 200
     && ($srsSpeakFail['json']['type'] ?? '') === 'speaking'
     && ($srsSpeakFail['json']['srs']['interval_days'] ?? 0) === 1, 'SRS speaking review marks low-score speech incorrect');
 
+$makeDue($swId);
 $srsSpeakPass = $apiJson('POST', '/api/srs/review', ['question_id' => $swId, 'answer' => 'Hello'], $jwt);
 check($srsSpeakPass['status'] === 200
     && $srsSpeakPass['json']['is_correct'] === true
+    && ($srsSpeakPass['json']['schedule_updated'] ?? false) === true
     && ($srsSpeakPass['json']['score_percent'] ?? 0) === 100
-    && ($srsSpeakPass['json']['srs']['interval_days'] ?? 0) === 3, 'SRS speaking review grades accurate speech >=75% and advances SM-2 to 3 days');
+    && ($srsSpeakPass['json']['srs']['interval_days'] ?? 0) === 3, 'SRS due speaking review grades accurate speech >=75% and advances SM-2 to 3 days');
 
 $speakPassQuizId = 'att_' . bin2hex(random_bytes(6));
 $speakPassQuizRes = $apiJson('POST', '/api/quiz/submit', [

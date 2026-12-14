@@ -216,7 +216,7 @@ class _PathViewState extends State<PathView> {
                   ],
                 ),
               ),
-              if (_srsSummary != null && _srsSummary!.totalMistakes > 0)
+              if (_srsSummary != null && _srsSummary!.activeCount > 0)
                 _buildSrsReviewCard(context, _srsSummary!, hearts),
               Expanded(
                 child: LevelTopicsView(
@@ -318,10 +318,12 @@ class _PathViewState extends State<PathView> {
                   const SizedBox(height: 2),
                   Text(
                     hasDue
-                        ? (hearts < 5
-                            ? '${summary.dueCount} câu cần ôn • Hồi +1 tim ♥'
-                            : '${summary.dueCount} câu cần ôn • Không mất tim')
-                        : '${summary.totalMistakes} câu • Đã xong hôm nay',
+                        ? (hearts < 5 && summary.canRecoverHeart
+                            ? '${summary.dueCount} câu cần ôn hôm nay • Hồi +1 tim ♥'
+                            : '${summary.dueCount} câu cần ôn hôm nay • Không mất tim')
+                        : (summary.nextDueAt != null
+                            ? 'Đã xong hôm nay • Nhắc lại sau ${summary.daysUntilNextDue()} ngày'
+                            : 'Đã xong hôm nay • ${summary.upcomingCount} câu chờ lịch'),
                     style: GoogleFonts.dongle(
                       fontSize: 19,
                       color: Colors.grey.shade700,
@@ -350,13 +352,13 @@ class _PathViewState extends State<PathView> {
                   MaterialPageRoute(
                     builder: (_) => SrsReviewScreen(
                       includeUpcoming: !hasDue,
-                      forHeartRecovery: hearts < 5,
+                      forHeartRecovery: hearts < 5 && summary.canRecoverHeart,
                     ),
                   ),
                 ).then((_) => _loadSrsSummary());
               },
               child: Text(
-                hasDue ? 'ÔN NGAY' : 'ÔN SỚM',
+                hasDue ? 'ÔN NGAY' : 'ÔN THÊM',
                 style: GoogleFonts.dongle(
                   fontSize: 22,
                   color: Colors.white,

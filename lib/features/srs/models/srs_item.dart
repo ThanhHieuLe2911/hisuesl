@@ -3,30 +3,80 @@ import 'package:hisuesl/features/speaking/models/speaking_models.dart';
 
 class SrsSummary {
   final int totalMistakes;
+  final int activeCount;
   final int dueCount;
+  final int upcomingCount;
   final int masteredCount;
   final DateTime? nextDueAt;
+  final int heartRecoveriesToday;
+  final int heartRecoveryLimit;
+  final bool canRecoverHeart;
 
   const SrsSummary({
     required this.totalMistakes,
     required this.dueCount,
     required this.masteredCount,
+    int? activeCount,
+    int? upcomingCount,
     this.nextDueAt,
-  });
+    this.heartRecoveriesToday = 0,
+    this.heartRecoveryLimit = 2,
+    this.canRecoverHeart = true,
+  })  : activeCount = activeCount ??
+            (totalMistakes > masteredCount ? totalMistakes - masteredCount : 0),
+        upcomingCount = upcomingCount ??
+            ((activeCount ??
+                        (totalMistakes > masteredCount
+                            ? totalMistakes - masteredCount
+                            : 0)) >
+                    dueCount
+                ? (activeCount ??
+                        (totalMistakes > masteredCount
+                            ? totalMistakes - masteredCount
+                            : 0)) -
+                    dueCount
+                : 0);
 
   static const empty = SrsSummary(
     totalMistakes: 0,
+    activeCount: 0,
     dueCount: 0,
+    upcomingCount: 0,
     masteredCount: 0,
   );
 
+  int daysUntilNextDue({DateTime? now}) {
+    if (nextDueAt == null) return 1;
+    final diffHours = nextDueAt!.difference(now ?? DateTime.now()).inHours;
+    if (diffHours <= 24) return 1;
+    return ((diffHours + 23) ~/ 24).clamp(1, 60);
+  }
+
   factory SrsSummary.fromJson(Map<String, dynamic> json) {
     final rawNext = json['next_due_at']?.toString();
+    final total = (json['total_mistakes'] as num?)?.toInt() ?? 0;
+    final mastered = (json['mastered_count'] as num?)?.toInt() ?? 0;
+    final due = (json['due_count'] as num?)?.toInt() ?? 0;
+    final active = (json['active_count'] as num?)?.toInt() ??
+        (total > mastered ? total - mastered : 0);
+    final upcoming = (json['upcoming_count'] as num?)?.toInt() ??
+        (active > due ? active - due : 0);
+    final limit = (json['heart_recovery_limit'] as num?)?.toInt() ?? 2;
+    final used = (json['heart_recoveries_today'] as num?)?.toInt() ?? 0;
+    final canRecover = json.containsKey('can_recover_heart')
+        ? json['can_recover_heart'] == true
+        : used < limit;
+
     return SrsSummary(
-      totalMistakes: (json['total_mistakes'] as num?)?.toInt() ?? 0,
-      dueCount: (json['due_count'] as num?)?.toInt() ?? 0,
-      masteredCount: (json['mastered_count'] as num?)?.toInt() ?? 0,
+      totalMistakes: total,
+      activeCount: active,
+      dueCount: due,
+      upcomingCount: upcoming,
+      masteredCount: mastered,
       nextDueAt: _parseServerDate(rawNext),
+      heartRecoveriesToday: used,
+      heartRecoveryLimit: limit,
+      canRecoverHeart: canRecover,
     );
   }
 }
@@ -143,6 +193,8 @@ class SrsReviewResult {
   final int intervalDays;
   final DateTime? nextReviewAt;
   final String masteryStage;
+  final bool scheduleUpdated;
+  final String reviewMode;
 
   const SrsReviewResult({
     required this.questionId,
@@ -155,7 +207,12 @@ class SrsReviewResult {
     required this.intervalDays,
     required this.nextReviewAt,
     required this.masteryStage,
+    this.scheduleUpdated = true,
+    this.reviewMode = 'due',
   });
+
+  bool get isEarlyReview => reviewMode == 'early';
+  bool get isRetryReview => reviewMode == 'retry';
 
   factory SrsReviewResult.fromJson(Map<String, dynamic> json) {
     final srs = (json['srs'] as Map<String, dynamic>?) ?? const {};
@@ -170,6 +227,8 @@ class SrsReviewResult {
       intervalDays: (srs['interval_days'] as num?)?.toInt() ?? 1,
       nextReviewAt: _parseServerDate(srs['next_review_at']?.toString()),
       masteryStage: srs['mastery_stage']?.toString() ?? 'learning',
+      scheduleUpdated: json['schedule_updated'] != false,
+      reviewMode: json['review_mode']?.toString() ?? 'due',
     );
   }
 }
@@ -179,12 +238,16 @@ class SrsSessionReward {
   final bool heartRecovered;
   final int newHearts;
   final bool passed;
+  final bool heartCapReached;
+  final int heartRecoveriesRemaining;
 
   const SrsSessionReward({
     required this.pointsEarned,
     required this.heartRecovered,
     required this.newHearts,
     required this.passed,
+    this.heartCapReached = false,
+    this.heartRecoveriesRemaining = 2,
   });
 }
 

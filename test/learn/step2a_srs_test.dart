@@ -98,8 +98,9 @@ class _SpeakingSrsTestService extends SrsService {
   @override
   Future<SrsReviewResult> submitReview(
     String questionId,
-    dynamic answer,
-  ) async {
+    dynamic answer, {
+    bool isRetry = false,
+  }) async {
     submittedQuestionId = questionId;
     submittedAnswer = answer;
     return SrsReviewResult(
@@ -121,8 +122,14 @@ class _SpeakingSrsTestService extends SrsService {
 }
 
 class _WidgetTestSrsService extends SrsService {
-  _WidgetTestSrsService({required super.firestore, required super.auth})
-      : super(syncBackend: false);
+  final List<({String questionId, dynamic answer, bool isRetry})> calls = [];
+  final bool itemIsDue;
+
+  _WidgetTestSrsService({
+    required super.firestore,
+    required super.auth,
+    this.itemIsDue = true,
+  }) : super(syncBackend: false);
 
   @override
   Future<SrsQueueResponse> fetchQueue({
@@ -130,11 +137,11 @@ class _WidgetTestSrsService extends SrsService {
     bool includeUpcoming = false,
   }) async {
     return SrsQueueResponse(
-      summary: const SrsSummary(
+      summary: SrsSummary(
         totalMistakes: 1,
-        dueCount: 1,
+        dueCount: itemIsDue ? 1 : 0,
         masteredCount: 0,
-        nextDueAt: null,
+        nextDueAt: itemIsDue ? null : DateTime.now().add(const Duration(days: 2)),
       ),
       items: [
         SrsItem(
@@ -145,10 +152,12 @@ class _WidgetTestSrsService extends SrsService {
           wrongCount: 2,
           correctStreak: 0,
           easeFactor: 2.1,
-          intervalDays: 1,
-          nextReviewAt: DateTime(2026, 12, 9, 8, 0),
-          isDue: true,
-          masteryStage: 'learning',
+          intervalDays: itemIsDue ? 1 : 3,
+          nextReviewAt: itemIsDue
+              ? DateTime(2026, 12, 9, 8, 0)
+              : DateTime.now().add(const Duration(days: 2)),
+          isDue: itemIsDue,
+          masteryStage: itemIsDue ? 'learning' : 'reviewing',
           question: QuestionModel(
             id: 'q1_B1_01',
             unitId: 1,
@@ -165,9 +174,43 @@ class _WidgetTestSrsService extends SrsService {
   @override
   Future<SrsReviewResult> submitReview(
     String questionId,
-    dynamic answer,
-  ) async {
+    dynamic answer, {
+    bool isRetry = false,
+  }) async {
+    calls.add((questionId: questionId, answer: answer, isRetry: isRetry));
     final isCorrect = answer == 'Đáng tin cậy';
+    if (isRetry) {
+      return SrsReviewResult(
+        questionId: questionId,
+        isCorrect: isCorrect,
+        displayAnswer: 'Đáng tin cậy',
+        explanation: '"reliable" (/rɪˈlaɪəbl/) có nghĩa là "đáng tin cậy".',
+        wrongCount: 3,
+        correctStreak: 0,
+        easeFactor: 1.9,
+        intervalDays: 1,
+        nextReviewAt: DateTime(2026, 12, 10, 8, 0),
+        masteryStage: 'learning',
+        scheduleUpdated: false,
+        reviewMode: 'retry',
+      );
+    }
+    if (!itemIsDue && isCorrect) {
+      return SrsReviewResult(
+        questionId: questionId,
+        isCorrect: true,
+        displayAnswer: 'Đáng tin cậy',
+        explanation: '"reliable" (/rɪˈlaɪəbl/) có nghĩa là "đáng tin cậy".',
+        wrongCount: 2,
+        correctStreak: 1,
+        easeFactor: 2.2,
+        intervalDays: 3,
+        nextReviewAt: DateTime(2026, 12, 12, 8, 0),
+        masteryStage: 'reviewing',
+        scheduleUpdated: false,
+        reviewMode: 'early',
+      );
+    }
     return SrsReviewResult(
       questionId: questionId,
       isCorrect: isCorrect,
@@ -179,6 +222,8 @@ class _WidgetTestSrsService extends SrsService {
       intervalDays: isCorrect ? 3 : 1,
       nextReviewAt: DateTime(2026, 12, 12, 8, 0),
       masteryStage: isCorrect ? 'reviewing' : 'learning',
+      scheduleUpdated: true,
+      reviewMode: itemIsDue ? 'due' : 'early',
     );
   }
 
@@ -448,5 +493,206 @@ void main() {
     expect(srs.submittedAnswer, 'communicate');
     expect(find.text('Chính xác!'), findsOneWidget);
     expect(find.textContaining('Sẽ nhắc ôn lại sau 3 ngày'), findsOneWidget);
+  });
+
+  test(
+      'SrsService prevents early-practice point farming and caps free hearts at 2/day',
+      () async {
+    final db = FakeFirebaseFirestore();
+    final auth =
+        MockFirebaseAuth(mockUser: MockUser(uid: 'u_cap'), signedIn: true);
+    await db.collection('users').doc('u_cap').set({
+      'uid': 'u_cap',
+      'name': 'Learner Cap',
+      'hearts': 0,
+      'points': 100,
+      'totalPoints': 100,
+      'dayStreak': 1,
+    });
+
+    final srs = SrsService(firestore: db, auth: auth, syncBackend: false);
+
+    // Pure early practice gives 0 leaderboard points, but can recover +1 heart (1/2 today)
+    final r1 = await srs.completeSessionReward(
+      correctCount: 5,
+      totalCount: 5,
+      dueCorrectCount: 0,
+      recoverHeart: true,
+      isEarlyPractice: true,
+    );
+    expect(r1.pointsEarned, 0);
+    expect(r1.heartRecovered, isTrue);
+    expect(r1.newHearts, 1);
+    expect(r1.heartCapReached, isFalse);
+
+    // 2nd heart recovery succeeds (2/2 today)
+    final r2 = await srs.completeSessionReward(
+      correctCount: 5,
+      totalCount: 5,
+      dueCorrectCount: 0,
+      recoverHeart: true,
+      isEarlyPractice: true,
+    );
+    expect(r2.pointsEarned, 0);
+    expect(r2.heartRecovered, isTrue);
+    expect(r2.newHearts, 2);
+
+    // 3rd heart recovery on same day is blocked by cap
+    final r3 = await srs.completeSessionReward(
+      correctCount: 5,
+      totalCount: 5,
+      dueCorrectCount: 0,
+      recoverHeart: true,
+      isEarlyPractice: true,
+    );
+    expect(r3.heartRecovered, isFalse);
+    expect(r3.heartCapReached, isTrue);
+    expect(r3.newHearts, 2);
+    expect((await db.collection('users').doc('u_cap').get()).data()?['points'],
+        100);
+  });
+
+  test(
+      'SrsSummary lifecycle separates active, upcoming, and graduated mastered counts',
+      () {
+    final active = SrsSummary.fromJson({
+      'total_mistakes': 11,
+      'active_count': 7,
+      'due_count': 0,
+      'upcoming_count': 7,
+      'mastered_count': 4,
+      'next_due_at':
+          DateTime.now().add(const Duration(hours: 30)).toIso8601String(),
+      'heart_recoveries_today': 2,
+      'heart_recovery_limit': 2,
+      'can_recover_heart': false,
+    });
+    expect(active.activeCount, 7);
+    expect(active.upcomingCount, 7);
+    expect(active.masteredCount, 4);
+    expect(active.daysUntilNextDue(), 2);
+    expect(active.canRecoverHeart, isFalse);
+
+    final graduated = SrsSummary.fromJson({
+      'total_mistakes': 5,
+      'active_count': 0,
+      'due_count': 0,
+      'upcoming_count': 0,
+      'mastered_count': 5,
+    });
+    expect(graduated.activeCount, 0);
+    expect(graduated.upcomingCount, 0);
+  });
+
+  testWidgets(
+      'SrsReviewScreen triggers immediate remediation round on wrong answer and sends isRetry=true',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'isSoundEnabled': false});
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final db = FakeFirebaseFirestore();
+    final auth =
+        MockFirebaseAuth(mockUser: MockUser(uid: 'u_rem'), signedIn: true);
+    await db.collection('users').doc('u_rem').set({
+      'uid': 'u_rem',
+      'name': 'Remediation User',
+      'hearts': 5,
+      'points': 100,
+      'totalPoints': 100,
+      'dayStreak': 1,
+    });
+    final srs =
+        _WidgetTestSrsService(firestore: db, auth: auth, itemIsDue: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SrsReviewScreen(includeUpcoming: false, srsService: srs),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // First pass: intentionally pick WRONG answer
+    await tester.tap(find.text('Thất vọng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('KIỂM TRA'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cần ôn thêm!'), findsOneWidget);
+    expect(find.text('SỬA 1 CÂU VỪA NHẦM'), findsOneWidget);
+    expect(srs.calls.length, 1);
+    expect(srs.calls.first.isRetry, isFalse);
+
+    // Enter remediation round
+    await tester.tap(find.text('SỬA 1 CÂU VỪA NHẦM'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sửa lại câu vừa nhầm'), findsOneWidget);
+
+    // Now answer correctly in remediation
+    await tester.tap(find.text('Đáng tin cậy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('KIỂM TRA'));
+    await tester.pumpAndSettle();
+
+    expect(srs.calls.length, 2);
+    expect(srs.calls[1].isRetry, isTrue);
+    expect(find.textContaining('Đã sửa đúng!'), findsOneWidget);
+
+    await tester.tap(find.text('HOÀN TẤT ÔN TẬP'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hoàn thành ôn tập!'), findsOneWidget);
+    expect(find.text('Đã sửa đúng 1 câu vừa nhầm!'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'SrsReviewScreen in early-practice mode shows free-practice badge and awards 0 points',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'isSoundEnabled': false});
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final db = FakeFirebaseFirestore();
+    final auth =
+        MockFirebaseAuth(mockUser: MockUser(uid: 'u_early'), signedIn: true);
+    await db.collection('users').doc('u_early').set({
+      'uid': 'u_early',
+      'name': 'Early User',
+      'hearts': 5,
+      'points': 200,
+      'totalPoints': 200,
+      'dayStreak': 1,
+    });
+    final srs =
+        _WidgetTestSrsService(firestore: db, auth: auth, itemIsDue: false);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SrsReviewScreen(includeUpcoming: true, srsService: srs),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Luyện thêm • Giữ nguyên lịch'), findsOneWidget);
+
+    await tester.tap(find.text('Đáng tin cậy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('KIỂM TRA'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Luyện thêm tự do — giữ nguyên lịch ôn'),
+        findsOneWidget);
+
+    await tester.tap(find.text('HOÀN TẤT ÔN TẬP'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Luyện thêm'), findsOneWidget);
+    expect((await db.collection('users').doc('u_early').get()).data()?['points'],
+        200);
+    expect(tester.takeException(), isNull);
   });
 }

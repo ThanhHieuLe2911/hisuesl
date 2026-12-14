@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,9 +16,12 @@ class SrsService {
         _auth = auth ?? FirebaseAuth.instance,
         _syncBackend = syncBackend ?? (firestore == null);
 
+  static const int maxDailyHeartRecoveries = 2;
+
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
   final bool _syncBackend;
+  int _localHeartRecoveriesUsed = 0;
 
   /// Fetches the learner's SRS queue and summary from `GET /api/srs/queue`.
   Future<SrsQueueResponse> fetchQueue({
@@ -51,18 +55,21 @@ class SrsService {
 
   /// Submits one SRS review answer to `POST /api/srs/review` for authoritative
   /// grading and SM-2/Leitner interval scheduling.
+  /// Pass `isRetry: true` during the in-session remediation round so server
+  /// grades authoritatively without overriding the 1-day schedule set on miss.
   Future<SrsReviewResult> submitReview(
     String questionId,
-    dynamic answer,
-  ) async {
-    final res = await ApiService.post(
-      'srs/review',
-      {
-        'question_id': questionId,
-        'answer': answer,
-      },
-      auth: true,
-    );
+    dynamic answer, {
+    bool isRetry = false,
+  }) async {
+    final payload = <String, dynamic>{
+      'question_id': questionId,
+      'answer': answer,
+    };
+    if (isRetry) {
+      payload['is_retry'] = true;
+    }
+    final res = await ApiService.post('srs/review', payload, auth: true);
     if (res['success'] != true || res['data'] is! Map<String, dynamic>) {
       throw Exception(
         res['error']?.toString() ?? 'Không kiểm tra được câu ôn tập.',
@@ -71,16 +78,48 @@ class SrsService {
     return SrsReviewResult.fromJson(res['data'] as Map<String, dynamic>);
   }
 
-  /// Grants modest SRS practice points (`+5` per correct answer, max `50`) and
-  /// optionally recovers `+1 heart` (when `recoverHeart == true`, accuracy >= 60%,
+  /// Authoritatively consumes 1 of the daily free-heart recovery slots
+  /// (max 2/day) via `POST /api/srs/claim-heart`.
+  Future<({bool allowed, int remaining})> _claimDailyHeartRecoverySlot() async {
+    if (!_syncBackend) {
+      if (_localHeartRecoveriesUsed >= maxDailyHeartRecoveries) {
+        return (allowed: false, remaining: 0);
+      }
+      _localHeartRecoveriesUsed++;
+      return (
+        allowed: true,
+        remaining: maxDailyHeartRecoveries - _localHeartRecoveriesUsed,
+      );
+    }
+
+    try {
+      final res = await ApiService.post('srs/claim-heart', const {}, auth: true);
+      if (res['success'] == true && res['data'] is Map<String, dynamic>) {
+        final data = res['data'] as Map<String, dynamic>;
+        final allowed = data['allowed'] == true;
+        final remaining = (data['remaining'] as num?)?.toInt() ?? 0;
+        return (allowed: allowed, remaining: remaining);
+      }
+    } catch (_) {}
+    // Fail-closed if server cannot validate daily quota
+    return (allowed: false, remaining: 0);
+  }
+
+  /// Grants modest SRS practice points (`+5` per DUE first-attempt correct
+  /// answer, max `50`; `0` in pure early practice to prevent leaderboard farming)
+  /// and optionally recovers `+1 heart` (capped at max 2/day when accuracy >= 60%
   /// and current hearts < 5) inside a Firestore Transaction.
   Future<SrsSessionReward> completeSessionReward({
     required int correctCount,
     required int totalCount,
+    int? dueCorrectCount,
     bool recoverHeart = false,
+    bool isEarlyPractice = false,
   }) async {
     final bool passed = totalCount > 0 && (correctCount / totalCount) >= 0.6;
-    final int pointsEarned = (correctCount * 5).clamp(0, 50);
+    final int eligiblePointCount =
+        isEarlyPractice ? 0 : (dueCorrectCount ?? correctCount);
+    final int pointsEarned = (eligiblePointCount * 5).clamp(0, 50);
 
     final user = _auth.currentUser;
     if (user == null) {
@@ -94,6 +133,21 @@ class SrsService {
 
     final userRef = _firestore.collection('users').doc(user.uid);
     final leaderboardRef = _firestore.collection('leaderboard').doc(user.uid);
+
+    bool heartCapReached = false;
+    int heartRemaining = maxDailyHeartRecoveries;
+    bool canGrantHeart = false;
+
+    if (recoverHeart && passed) {
+      final preSnap = await userRef.get();
+      final preHearts = (preSnap.data()?['hearts'] as num?)?.toInt() ?? 5;
+      if (preHearts < 5) {
+        final claim = await _claimDailyHeartRecoverySlot();
+        canGrantHeart = claim.allowed;
+        heartCapReached = !claim.allowed;
+        heartRemaining = claim.remaining;
+      }
+    }
 
     bool heartRecovered = false;
     int finalHearts = 0;
@@ -117,7 +171,7 @@ class SrsService {
         updates['totalPoints'] = currentTotalPoints + pointsEarned;
       }
 
-      if (recoverHeart && passed && currentHearts < 5) {
+      if (canGrantHeart && currentHearts < 5) {
         finalHearts = (currentHearts + 1).clamp(0, 5);
         heartRecovered = true;
         updates['hearts'] = finalHearts;
@@ -146,10 +200,11 @@ class SrsService {
     });
 
     if (_syncBackend && (pointsEarned > 0 || heartRecovered)) {
-      try {
-        await AuthService(auth: _auth, firestore: _firestore)
-            .syncCurrentUserToBackend();
-      } catch (_) {}
+      unawaited(
+        AuthService(auth: _auth, firestore: _firestore)
+            .syncCurrentUserToBackend()
+            .catchError((_) => false),
+      );
     }
 
     return SrsSessionReward(
@@ -157,6 +212,8 @@ class SrsService {
       heartRecovered: heartRecovered,
       newHearts: finalHearts,
       passed: passed,
+      heartCapReached: heartCapReached,
+      heartRecoveriesRemaining: heartRemaining,
     );
   }
 

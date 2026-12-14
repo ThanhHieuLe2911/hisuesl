@@ -54,3 +54,21 @@
 - **Ngôn ngữ hiển thị thân thiện với người dùng:** Toàn bộ giao diện Flutter (thẻ trên Hành trình, Cửa hàng Tim, màn hình Ôn tập, hộp thoại tổng kết, thông báo đẩy) đã loại bỏ hoàn toàn thuật ngữ kỹ thuật (*"SRS"*, *"SM-2"*, *"đường cong quên lãng"*) và thay bằng ngôn ngữ đời thường dễ hiểu (**"Ôn lại câu sai"**, **"Đã ôn xong hôm nay!"**, **"Cần nhớ kỹ / Đang ghi nhớ / Đã nhớ vững"**, **"ÔN CÂU SAI NHẬN +1 TIM MIỄN PHÍ"**), đồng thời rút gọn phụ đề để không bị cắt `...` trên màn hình hẹp. Thuật ngữ kỹ thuật SRS/SM-2 chỉ giữ ở tầng code, API và tài liệu báo cáo đồ án.
 - **Firestore Security Rules (`firestore.rules`):** Không cần sửa — quyền chủ sở hữu cập nhật `hearts`, `lastHeartUpdate`, `points`, `totalPoints` và `leaderboard/{uid}` đã được kiểm soát đầy đủ từ Cấp độ 1.
 - **XAMPP Local:** Cần copy thư mục `backend/` (ghi đè, giữ lại `uploads\avatars\`) vào `C:\xampp\htdocs\hisuesl_backend\` để Apache phục vụ 2 route mới `GET /api/srs/queue` và `POST /api/srs/review`.
+
+---
+
+## 5. Chuẩn hóa nghiệp vụ thực tế bảo vệ Đồ án (2026-12-14)
+1. **Tách bạch vòng đời 3 trạng thái & "tốt nghiệp" câu đã thuộc vững ([SrsService.php](file:///c:/MyFlutterProjects/hisuesl/backend/services/SrsService.php), [srs_item.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/srs/models/srs_item.dart), [home_screen.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/home/screens/home_screen.dart)):**
+   - Bổ sung `active_count` và `upcoming_count` trong `GET /api/srs/queue`; các câu đạt chuẩn **đã nhớ vững** (`correct_streak >= 3 && interval_days >= 14`) tự động tốt nghiệp khỏi hàng đợi cần ôn (vẫn giữ bản ghi lịch sử thống kê, và sẽ quay lại nếu làm sai lại trong Quiz thật).
+   - Loại bỏ hoàn toàn hiện tượng nhảy số gây hiểu nhầm `6 → 11` trên thẻ Hành trình: khi `due_count == 0` hiển thị rõ **`Đã xong hôm nay • Nhắc lại sau X ngày`** (nút **`ÔN THÊM`**), và khi `active_count == 0` tự động ẩn thẻ.
+2. **Vòng sửa câu vừa nhầm ngay cuối phiên — Immediate Remediation ([srs_review_screen.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/srs/screens/srs_review_screen.dart), [SrsService.php](file:///c:/MyFlutterProjects/hisuesl/backend/services/SrsService.php)):**
+   - Kết hợp 2 vòng lặp sư phạm chuẩn Duolingo/Anki: câu trả lời **sai** ở lượt đầu được ghi nhận reset chu kỳ dài hạn về `+1 ngày`, đồng thời đưa về cuối phiên ôn để học viên tự sửa đúng ngay (`Sửa lại câu vừa nhầm`, tối đa 2 lần thử tránh kẹt vòng lặp).
+   - Gửi cờ `is_retry: true` lên `POST /api/srs/review` để server chấm đáp án và giải thích nhưng **không ghi đè lịch `+1 ngày`** đã đặt ở lần sai đầu tiên.
+3. **Chống lách thuật toán SM-2 & chống farm điểm/tim ở chế độ `ÔN THÊM` ([SrsService.php](file:///c:/MyFlutterProjects/hisuesl/backend/services/SrsService.php), [SrsController.php](file:///c:/MyFlutterProjects/hisuesl/backend/controllers/SrsController.php), [srs_service.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/srs/services/srs_service.dart)):**
+   - Trả lời đúng khi **chưa đến hạn** (`is_due == false`, `review_mode = 'early'`) sẽ **giữ nguyên `correct_streak` & `interval_days`** (`schedule_updated: false`) để bảo vệ nguyên lý đường cong quên lãng Ebbinghaus; ngược lại nếu trả lời **sai** khi ôn sớm vẫn reset về `+1 ngày`.
+   - Phiên luyện thêm thuần túy (`ÔN THÊM`, không có câu đến hạn) cộng **0 điểm xếp hạng** (chỉ câu ôn đúng hạn mới cộng `+5 điểm/câu`, tối đa `50 điểm/phiên`).
+   - Giới hạn hồi tim miễn phí qua ôn tập tối đa **2 tim/ngày** xác thực phía server (`POST /api/srs/claim-heart` qua bảng `api_rate_limits`), không cần thay đổi `firestore.rules`.
+4. **Kiểm thử hồi quy sau chuẩn hóa:**
+   - PHP Backend (`backend/tests/run.php`): **`PASS: 1,181 checks`** (+10 kiểm thử mới cho chống lách SM-2 ôn sớm, tốt nghiệp `mastered`, `is_retry` và giới hạn 2 tim/ngày).
+   - Flutter (`flutter test --dart-define=LIVE_CEFR=true`): **`+106: All tests passed!`** (+4 unit & 360px widget test mới trong [step2a_srs_test.dart](file:///c:/MyFlutterProjects/hisuesl/test/learn/step2a_srs_test.dart)).
+   - `flutter analyze`: **0 errors, 0 warnings**.

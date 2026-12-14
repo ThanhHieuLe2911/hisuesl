@@ -1,20 +1,92 @@
 <?php
 require_once __DIR__ . '/ContentRules.php';
 require_once __DIR__ . '/QuizGradingService.php';
+require_once __DIR__ . '/RateLimiter.php';
 require_once __DIR__ . '/SpeakingGradingService.php';
 
 /**
  * Implicit SM-2 / Leitner Spaced Repetition System (SRS) engine backed by
- * `user_mistakes`. Never exposes `correct_answer` in queue endpoints; grades
- * authoritatively on server and advances review intervals deterministically.
+ * `user_mistakes`.
+ *
+ * Business rules enforced authoritatively on server:
+ * 1. Lifecycle graduation: rows reaching (correct_streak >= 3 AND interval_days >= 14)
+ *    are `mastered` and graduate out of the active review queue (`due_count`,
+ *    `upcoming_count`, `active_count`), while staying in DB for analytics.
+ *    Missing the same question later in a Quiz resets streak=0 & interval=1.
+ * 2. Anti-bypass SM-2 spacing: answering correctly BEFORE `next_review_at`
+ *    (`review_mode = 'early'`) does NOT advance streak/interval. Answering
+ *    wrongly early STILL resets interval=1 because the learner forgot early.
+ * 3. Immediate remediation (`is_retry = true`): grades authoritatively for
+ *    in-session correction without mutating the 1-day SM-2 schedule set on miss.
+ * 4. Daily free-heart recovery cap: max 2 hearts/day via `api_rate_limits`.
  */
 final class SrsService {
+    public const MAX_DAILY_HEART_RECOVERIES = 2;
+    private const MASTERED_SQL = '(m.correct_streak >= 3 AND m.interval_days >= 14)';
+
+    private static function heartBucketKey(string $uid): string {
+        return 'srs_heart:' . $uid . ':' . date('Y-m-d');
+    }
+
+    public static function heartRecoveryStatus(PDO $db, string $uid): array {
+        return RateLimiter::status(
+            $db,
+            self::heartBucketKey($uid),
+            self::MAX_DAILY_HEART_RECOVERIES,
+            86400
+        );
+    }
+
+    public static function claimDailyHeartRecovery(PDO $db, string $uid): array {
+        $bucket = self::heartBucketKey($uid);
+        $status = RateLimiter::status($db, $bucket, self::MAX_DAILY_HEART_RECOVERIES, 86400);
+        if ($status['remaining'] <= 0) {
+            return [
+                'allowed' => false,
+                'used' => $status['used'],
+                'limit' => $status['limit'],
+                'remaining' => 0,
+                'message' => 'Bạn đã nhận tối đa ' . self::MAX_DAILY_HEART_RECOVERIES . ' tim miễn phí từ ôn tập hôm nay.',
+            ];
+        }
+
+        try {
+            RateLimiter::check(
+                $db,
+                $bucket,
+                self::MAX_DAILY_HEART_RECOVERIES,
+                86400,
+                'Bạn đã nhận tối đa ' . self::MAX_DAILY_HEART_RECOVERIES . ' tim miễn phí từ ôn tập hôm nay.'
+            );
+        } catch (RuntimeException $e) {
+            $after = RateLimiter::status($db, $bucket, self::MAX_DAILY_HEART_RECOVERIES, 86400);
+            return [
+                'allowed' => false,
+                'used' => $after['used'],
+                'limit' => $after['limit'],
+                'remaining' => 0,
+                'message' => $e->getMessage(),
+            ];
+        }
+
+        $after = RateLimiter::status($db, $bucket, self::MAX_DAILY_HEART_RECOVERIES, 86400);
+        return [
+            'allowed' => true,
+            'used' => $after['used'],
+            'limit' => $after['limit'],
+            'remaining' => $after['remaining'],
+        ];
+    }
+
     public static function summary(PDO $db, string $uid): array {
+        $mastered = self::MASTERED_SQL;
         $stmt = $db->prepare("SELECT
                 COUNT(*) AS total_mistakes,
-                SUM(CASE WHEN m.next_review_at IS NULL OR m.next_review_at <= NOW() THEN 1 ELSE 0 END) AS due_count,
-                SUM(CASE WHEN m.correct_streak >= 3 AND m.interval_days >= 14 THEN 1 ELSE 0 END) AS mastered_count,
-                MIN(CASE WHEN m.next_review_at > NOW() THEN m.next_review_at ELSE NULL END) AS next_due_at
+                SUM(CASE WHEN NOT {$mastered} THEN 1 ELSE 0 END) AS active_count,
+                SUM(CASE WHEN NOT {$mastered} AND (m.next_review_at IS NULL OR m.next_review_at <= NOW()) THEN 1 ELSE 0 END) AS due_count,
+                SUM(CASE WHEN NOT {$mastered} AND m.next_review_at > NOW() THEN 1 ELSE 0 END) AS upcoming_count,
+                SUM(CASE WHEN {$mastered} THEN 1 ELSE 0 END) AS mastered_count,
+                MIN(CASE WHEN NOT {$mastered} AND m.next_review_at > NOW() THEN m.next_review_at ELSE NULL END) AS next_due_at
             FROM user_mistakes m
             LEFT JOIN questions q ON q.id = m.question_id
             LEFT JOIN vocabularies v
@@ -22,12 +94,18 @@ final class SrsService {
             WHERE m.user_uid = ? AND (q.id IS NOT NULL OR v.id IS NOT NULL)");
         $stmt->execute([$uid]);
         $row = $stmt->fetch() ?: [];
+        $heartQuota = self::heartRecoveryStatus($db, $uid);
 
         return [
             'total_mistakes' => (int) ($row['total_mistakes'] ?? 0),
+            'active_count' => (int) ($row['active_count'] ?? 0),
             'due_count' => (int) ($row['due_count'] ?? 0),
+            'upcoming_count' => (int) ($row['upcoming_count'] ?? 0),
             'mastered_count' => (int) ($row['mastered_count'] ?? 0),
             'next_due_at' => $row['next_due_at'] !== null ? (string) $row['next_due_at'] : null,
+            'heart_recoveries_today' => (int) $heartQuota['used'],
+            'heart_recovery_limit' => (int) $heartQuota['limit'],
+            'can_recover_heart' => $heartQuota['remaining'] > 0,
         ];
     }
 
@@ -45,6 +123,7 @@ final class SrsService {
         $limit = max(1, min(30, $limit));
         $summary = self::summary($db, $uid);
 
+        $mastered = self::MASTERED_SQL;
         $whereDue = $includeUpcoming ? '' : ' AND (m.next_review_at IS NULL OR m.next_review_at <= NOW())';
         $sql = "SELECT m.question_id, m.unit_id, m.cefr_level, m.wrong_count, m.correct_streak,
                        m.ease_factor, m.interval_days, m.next_review_at, m.last_wrong_at,
@@ -58,7 +137,7 @@ final class SrsService {
                 LEFT JOIN vocabularies v
                     ON LEFT(m.question_id, 3) IN ('sw_', 'ss_') AND v.id = SUBSTRING(m.question_id, 4)
                 LEFT JOIN topics t ON t.id = m.unit_id
-                WHERE m.user_uid = ? AND (q.id IS NOT NULL OR v.id IS NOT NULL)" . $whereDue . '
+                WHERE m.user_uid = ? AND (q.id IS NOT NULL OR v.id IS NOT NULL) AND NOT {$mastered}" . $whereDue . '
                 ORDER BY is_due DESC, m.next_review_at ASC, m.wrong_count DESC
                 LIMIT ' . $limit;
 
@@ -138,8 +217,14 @@ final class SrsService {
     /**
      * Authoritatively checks one SRS review answer and updates SM-2 / Leitner
      * interval, ease_factor, correct_streak, and next_review_at in MySQL.
+     *
+     * - When `$isRetry === true` (in-session remediation after a miss), grades
+     *   authoritatively without mutating the 1-day SM-2 schedule.
+     * - When answering correctly BEFORE `next_review_at` (`is_due === false`),
+     *   preserves SM-2 streak & interval so early practice cannot bypass spacing.
+     * - When answering WRONGLY (due or early), always resets streak=0 & interval=1.
      */
-    public static function submitReview(PDO $db, string $uid, string $questionId, $submitted): array {
+    public static function submitReview(PDO $db, string $uid, string $questionId, $submitted, bool $isRetry = false): array {
         $qId = ContentRules::contentId($questionId);
         $scorePercent = null;
 
@@ -174,9 +259,14 @@ final class SrsService {
             $qType = (string) $q['type'];
         }
 
+        $scheduleUpdated = true;
+        $reviewMode = 'due';
+        $wasDue = true;
+
         $db->beginTransaction();
         try {
-            $mStmt = $db->prepare('SELECT id, wrong_count, correct_streak, ease_factor, interval_days
+            $mStmt = $db->prepare('SELECT id, wrong_count, correct_streak, ease_factor, interval_days,
+                    next_review_at, (next_review_at IS NULL OR next_review_at <= NOW()) AS is_due
                 FROM user_mistakes WHERE user_uid = ? AND question_id = ? FOR UPDATE');
             $mStmt->execute([$uid, $qId]);
             $m = $mStmt->fetch();
@@ -197,24 +287,47 @@ final class SrsService {
                     (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY), NOW())')
                     ->execute([$uid, $qId, $unitId, $cefrLevel, $wrongCount, $nextStreak, $nextEase, $nextInterval, $nextInterval]);
-            } elseif ($isCorrect) {
+            } elseif ($isRetry) {
+                // In-session remediation round: preserve schedule set by the first-attempt miss
                 $wrongCount = (int) $m['wrong_count'];
-                $nextStreak = (int) $m['correct_streak'] + 1;
-                $nextEase = round(min(2.80, (float) $m['ease_factor'] + 0.10), 2);
-                $prevInterval = max(1, (int) $m['interval_days']);
-                $nextInterval = match (true) {
-                    $nextStreak === 1 => 3,
-                    $nextStreak === 2 => 7,
-                    default => min(60, max(14, (int) round($prevInterval * $nextEase))),
-                };
-                $db->prepare('UPDATE user_mistakes
-                    SET correct_streak = ?,
-                        ease_factor = ?,
-                        interval_days = ?,
-                        next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY)
-                    WHERE id = ?')
-                    ->execute([$nextStreak, $nextEase, $nextInterval, $nextInterval, $m['id']]);
+                $nextStreak = (int) $m['correct_streak'];
+                $nextEase = round((float) $m['ease_factor'], 2);
+                $nextInterval = max(1, (int) $m['interval_days']);
+                $scheduleUpdated = false;
+                $reviewMode = 'retry';
+                $wasDue = false;
+            } elseif ($isCorrect) {
+                $wasDue = (int) ($m['is_due'] ?? 0) === 1;
+                $wrongCount = (int) $m['wrong_count'];
+                if ($wasDue) {
+                    $nextStreak = (int) $m['correct_streak'] + 1;
+                    $nextEase = round(min(2.80, (float) $m['ease_factor'] + 0.10), 2);
+                    $prevInterval = max(1, (int) $m['interval_days']);
+                    $nextInterval = match (true) {
+                        $nextStreak === 1 => 3,
+                        $nextStreak === 2 => 7,
+                        default => min(60, max(14, (int) round($prevInterval * $nextEase))),
+                    };
+                    $db->prepare('UPDATE user_mistakes
+                        SET correct_streak = ?,
+                            ease_factor = ?,
+                            interval_days = ?,
+                            next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY)
+                        WHERE id = ?')
+                        ->execute([$nextStreak, $nextEase, $nextInterval, $nextInterval, $m['id']]);
+                    $reviewMode = 'due';
+                    $scheduleUpdated = true;
+                } else {
+                    // Early practice before next_review_at: preserve SM-2 spacing (anti-bypass)
+                    $nextStreak = (int) $m['correct_streak'];
+                    $nextEase = round((float) $m['ease_factor'], 2);
+                    $nextInterval = max(1, (int) $m['interval_days']);
+                    $reviewMode = 'early';
+                    $scheduleUpdated = false;
+                }
             } else {
+                // Wrong answer (whether due or early): learner forgot, reset to 1 day
+                $wasDue = (int) ($m['is_due'] ?? 0) === 1;
                 $wrongCount = (int) $m['wrong_count'] + 1;
                 $nextStreak = 0;
                 $nextEase = round(max(1.30, (float) $m['ease_factor'] - 0.20), 2);
@@ -228,6 +341,8 @@ final class SrsService {
                         last_wrong_at = NOW()
                     WHERE id = ?')
                     ->execute([$wrongCount, $nextEase, $m['id']]);
+                $reviewMode = $wasDue ? 'due' : 'early';
+                $scheduleUpdated = true;
             }
 
             $nextAtStmt = $db->prepare('SELECT next_review_at FROM user_mistakes WHERE user_uid = ? AND question_id = ?');
@@ -248,6 +363,9 @@ final class SrsService {
             'is_correct' => $isCorrect,
             'display_answer' => $displayAnswer,
             'explanation' => $explanation,
+            'schedule_updated' => $scheduleUpdated,
+            'review_mode' => $reviewMode,
+            'was_due' => $wasDue,
             'srs' => [
                 'wrong_count' => $wrongCount,
                 'correct_streak' => $nextStreak,
