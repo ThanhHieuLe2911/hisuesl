@@ -63,3 +63,12 @@
   - PHP Backend (`backend/tests/run.php`): **`PASS: 1,171 checks`** (bao gồm endpoint `GET /api/topics?level=A1&include_vocab=1` và nộp Quiz batch SQL).
   - Flutter (`flutter test --dart-define=LIVE_CEFR=true`): **`+102: All tests passed!`** (cập nhật [step1b_integration_test.dart](file:///c:/MyFlutterProjects/hisuesl/test/learn/step1b_integration_test.dart) xác minh `users/sync` chạy bất đồng bộ thành công).
   - `flutter analyze` trên các file Dart chỉnh sửa: **0 errors, 0 warnings**.
+
+---
+
+## 6. Chuẩn hóa nghiệp vụ Chuỗi ngày học (Streak) chuẩn Duolingo (2026-12-14)
+- **Tạo `StreakService` tập trung ([streak_service.dart](file:///c:/MyFlutterProjects/hisuesl/lib/core/services/streak_service.dart)):** Chuẩn hóa tính Streak theo **ngày lịch 00:00 – 23:59** dùng chung cho cả **3 hoạt động học tập** ([quiz_service.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/learn/services/quiz_service.dart), [progress_service.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/learn/services/progress_service.dart) — Flashcard từ vựng, và [srs_service.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/srs/services/srs_service.dart) — Ôn câu sai), mỗi ngày lịch chỉ cộng tối đa 1 lần.
+- **Tự động phát hiện mất chuỗi & Reset về `0` khi mở app ([home_screen.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/home/screens/home_screen.dart), [profile_screen.dart](file:///c:/MyFlutterProjects/hisuesl/lib/features/home/screens/profile_screen.dart), [streak_dialogs.dart](file:///c:/MyFlutterProjects/hisuesl/lib/widgets/streak_dialogs.dart)):**
+  - Khi mở/quay lại app (`initState` & `AppLifecycleState.resumed`), nếu bỏ lỡ ≥ 1 ngày trọn vẹn (`diff >= 2`), tự động reset `dayStreak` về **`0`** đồng bộ trên Firestore, `leaderboard` và MySQL Admin (chấm dứt "Streak ma"), đồng thời mở **Hộp thoại thông báo mất chuỗi** (`Chuỗi X ngày đã kết thúc!`). Ngay khi hoàn thành bài học đầu tiên hôm nay, Streak tự động bùng lên **`1`**.
+  - Hiển thị **3 trạng thái ngọn lửa `🔥`** trên [app_stat_pill.dart](file:///c:/MyFlutterProjects/hisuesl/lib/widgets/app_stat_pill.dart) (Xám = 0 / đã reset; Cam nhạt có chấm nhắc = hôm nay chưa học; Cam rực = đã giữ chuỗi hôm nay) và mở hộp thoại chi tiết + đếm ngược trước 00:00 khi chạm vào `🔥`.
+- **Kiểm thử hồi quy cuối cùng:** [streak_service_test.dart](file:///c:/MyFlutterProjects/hisuesl/test/learn/streak_service_test.dart) & toàn bộ suite → **`+114: All tests passed!`** (`flutter analyze`: `No issues found!`), không cần sửa `firestore.rules` hay Database.

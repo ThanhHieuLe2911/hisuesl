@@ -47,9 +47,12 @@ class SrsSummary {
 
   int daysUntilNextDue({DateTime? now}) {
     if (nextDueAt == null) return 1;
-    final diffHours = nextDueAt!.difference(now ?? DateTime.now()).inHours;
-    if (diffHours <= 24) return 1;
-    return ((diffHours + 23) ~/ 24).clamp(1, 60);
+    final ref = now ?? DateTime.now();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    final targetDay =
+        DateTime(nextDueAt!.year, nextDueAt!.month, nextDueAt!.day);
+    final diffDays = targetDay.difference(today).inDays;
+    return diffDays.clamp(1, 60);
   }
 
   factory SrsSummary.fromJson(Map<String, dynamic> json) {
@@ -101,15 +104,18 @@ class SrsItem {
 
   int daysUntilReview({DateTime? now}) {
     if (isDue || nextReviewAt == null) return 0;
-    final diffHours = nextReviewAt!.difference(now ?? DateTime.now()).inHours;
-    if (diffHours <= 24) return 1;
-    return ((diffHours + 23) ~/ 24).clamp(1, 60);
+    final ref = now ?? DateTime.now();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    final targetDay =
+        DateTime(nextReviewAt!.year, nextReviewAt!.month, nextReviewAt!.day);
+    final diffDays = targetDay.difference(today).inDays;
+    return diffDays.clamp(0, 60);
   }
 
   /// Human-friendly priority tier matching the 4-stage ladder (1 → 3 → 7 → 10 → 14+ days).
   String get priorityLabel {
     if (isDue) return 'Cần ôn hôm nay';
-    if (correctStreak <= 0) return 'Ưu tiên cao • 1 ngày';
+    if (correctStreak <= 0) return 'Quan trọng • 1 ngày';
     if (correctStreak == 1) return 'Đang củng cố • 3 ngày';
     if (correctStreak == 2) return 'Cần nhắc lại • 7 ngày';
     return 'Sắp nhớ vững • 10 ngày';
@@ -281,6 +287,8 @@ class SrsSessionReward {
   final bool passed;
   final bool heartCapReached;
   final int heartRecoveriesRemaining;
+  final int newDayStreak;
+  final bool streakIncremented;
 
   const SrsSessionReward({
     required this.pointsEarned,
@@ -289,6 +297,8 @@ class SrsSessionReward {
     required this.passed,
     this.heartCapReached = false,
     this.heartRecoveriesRemaining = 2,
+    this.newDayStreak = 0,
+    this.streakIncremented = false,
   });
 }
 

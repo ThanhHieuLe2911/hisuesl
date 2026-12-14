@@ -15,16 +15,19 @@ require_once __DIR__ . '/SpeakingGradingService.php';
  *    `active_count`), while staying in DB for analytics. The 10-day buffer stage
  *    bridges 7 → 14 days so learners don't lose retention under heavy vocab load.
  *    Missing the same question later in a Quiz resets streak=0 & interval=1.
- * 2. Urgency-First Queue + 24h Anti-Cramming Rule:
+ * 2. Urgency-First Queue + Calendar-Day (00:00 +07:00) Anti-Cramming Rule:
+ *    - Due boundary is 00:00 Vietnam calendar day (`DATE(next_review_at) <= CURDATE()`),
+ *      matching Duolingo/Anki and Day Streak so mistakes missed at night become
+ *      due immediately the next morning.
  *    - Queue orders: due items first -> eligible-to-advance urgent items
- *      (streak=0, lowest streak, soonest due, highest wrong_count) -> items in
- *      24h cooldown at the bottom.
+ *      (streak=0, lowest streak, soonest due, highest wrong_count) -> items
+ *      already advanced today at the bottom.
  *    - Answering correctly when due ALWAYS advances 1 stage.
  *    - Answering correctly EARLY (before `next_review_at`) advances 1 stage ONLY
- *      if `correct_streak == 0` (fresh miss) OR `>= 24 hours` since `updated_at`
- *      (`review_mode = 'early_advance'`). Repeating the same item within 24h
- *      preserves schedule (`review_mode = 'early_cooldown'`, `schedule_updated = false`),
- *      preventing 2-minute cramming to graduation.
+ *      if `correct_streak == 0` (fresh miss) OR `DATE(updated_at) < CURDATE()`
+ *      (`review_mode = 'early_advance'`). Repeating the same item on the same
+ *      calendar day preserves schedule (`review_mode = 'early_cooldown'`,
+ *      `schedule_updated = false`), preventing cramming to graduation.
  *    - Answering WRONGLY (due or early) always resets streak=0 & interval=1.
  * 3. Immediate remediation (`is_retry = true`): grades authoritatively for
  *    in-session correction without mutating the 1-day SM-2 schedule set on miss.
@@ -32,8 +35,9 @@ require_once __DIR__ . '/SpeakingGradingService.php';
  */
 final class SrsService {
     public const MAX_DAILY_HEART_RECOVERIES = 2;
-    public const EARLY_ADVANCE_COOLDOWN_HOURS = 24;
     private const MASTERED_SQL = '(m.correct_streak >= 4 AND m.interval_days >= 14)';
+    private const DUE_SQL = '(m.next_review_at IS NULL OR DATE(m.next_review_at) <= CURDATE())';
+    private const UPCOMING_SQL = '(m.next_review_at IS NOT NULL AND DATE(m.next_review_at) > CURDATE())';
 
     public static function nextIntervalDays(int $nextStreak, int $prevInterval, float $nextEase): int {
         return match (true) {
@@ -100,13 +104,15 @@ final class SrsService {
 
     public static function summary(PDO $db, string $uid): array {
         $mastered = self::MASTERED_SQL;
+        $due = self::DUE_SQL;
+        $upcoming = self::UPCOMING_SQL;
         $stmt = $db->prepare("SELECT
                 COUNT(*) AS total_mistakes,
                 SUM(CASE WHEN NOT {$mastered} THEN 1 ELSE 0 END) AS active_count,
-                SUM(CASE WHEN NOT {$mastered} AND (m.next_review_at IS NULL OR m.next_review_at <= NOW()) THEN 1 ELSE 0 END) AS due_count,
-                SUM(CASE WHEN NOT {$mastered} AND m.next_review_at > NOW() THEN 1 ELSE 0 END) AS upcoming_count,
+                SUM(CASE WHEN NOT {$mastered} AND {$due} THEN 1 ELSE 0 END) AS due_count,
+                SUM(CASE WHEN NOT {$mastered} AND {$upcoming} THEN 1 ELSE 0 END) AS upcoming_count,
                 SUM(CASE WHEN {$mastered} THEN 1 ELSE 0 END) AS mastered_count,
-                MIN(CASE WHEN NOT {$mastered} AND m.next_review_at > NOW() THEN m.next_review_at ELSE NULL END) AS next_due_at
+                MIN(CASE WHEN NOT {$mastered} AND {$upcoming} THEN m.next_review_at ELSE NULL END) AS next_due_at
             FROM user_mistakes m
             LEFT JOIN questions q ON q.id = m.question_id
             LEFT JOIN vocabularies v
@@ -144,17 +150,17 @@ final class SrsService {
         $summary = self::summary($db, $uid);
 
         $mastered = self::MASTERED_SQL;
-        $cooldownHrs = self::EARLY_ADVANCE_COOLDOWN_HOURS;
-        $whereDue = $includeUpcoming ? '' : ' AND (m.next_review_at IS NULL OR m.next_review_at <= NOW())';
+        $due = self::DUE_SQL;
+        $whereDue = $includeUpcoming ? '' : " AND {$due}";
         $whereType = $excludeSpeaking
             ? " AND LEFT(m.question_id, 3) NOT IN ('sw_', 'ss_') AND q.id IS NOT NULL"
             : ' AND (q.id IS NOT NULL OR v.id IS NOT NULL)';
         $sql = "SELECT m.question_id, m.unit_id, m.cefr_level, m.wrong_count, m.correct_streak,
                        m.ease_factor, m.interval_days, m.next_review_at, m.last_wrong_at,
-                       (m.next_review_at IS NULL OR m.next_review_at <= NOW()) AS is_due,
-                       (m.next_review_at IS NULL OR m.next_review_at <= NOW()
+                       {$due} AS is_due,
+                       ({$due}
                            OR m.correct_streak = 0
-                           OR TIMESTAMPDIFF(HOUR, m.updated_at, NOW()) >= {$cooldownHrs}) AS can_advance_now,
+                           OR DATE(m.updated_at) < CURDATE()) AS can_advance_now,
                        q.type AS q_type, q.question_text, q.options,
                        v.id AS v_id, v.word AS v_word, v.meaning AS v_meaning,
                        v.pronunciation AS v_pronunciation, v.example_sentence AS v_example,
@@ -295,8 +301,9 @@ final class SrsService {
         $db->beginTransaction();
         try {
             $mStmt = $db->prepare('SELECT id, wrong_count, correct_streak, ease_factor, interval_days,
-                    next_review_at, (next_review_at IS NULL OR next_review_at <= NOW()) AS is_due,
-                    TIMESTAMPDIFF(HOUR, updated_at, NOW()) AS hours_since_update
+                    next_review_at,
+                    (next_review_at IS NULL OR DATE(next_review_at) <= CURDATE()) AS is_due,
+                    (DATE(updated_at) < CURDATE()) AS updated_before_today
                 FROM user_mistakes WHERE user_uid = ? AND question_id = ? FOR UPDATE');
             $mStmt->execute([$uid, $qId]);
             $m = $mStmt->fetch();
@@ -315,7 +322,7 @@ final class SrsService {
                 }
                 $db->prepare('INSERT INTO user_mistakes
                     (user_uid, question_id, unit_id, cefr_level, wrong_count, correct_streak, ease_factor, interval_days, next_review_at, last_wrong_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY), NOW())')
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL ? DAY)), NOW())')
                     ->execute([$uid, $qId, $unitId, $cefrLevel, $wrongCount, $nextStreak, $nextEase, $nextInterval, $nextInterval]);
             } elseif ($isRetry) {
                 // In-session remediation round: preserve schedule set by the first-attempt miss
@@ -330,8 +337,8 @@ final class SrsService {
                 $wasDue = (int) ($m['is_due'] ?? 0) === 1;
                 $wrongCount = (int) $m['wrong_count'];
                 $currentStreak = (int) $m['correct_streak'];
-                $hoursSinceUpdate = (int) ($m['hours_since_update'] ?? 0);
-                $canAdvanceEarly = ($currentStreak === 0) || ($hoursSinceUpdate >= self::EARLY_ADVANCE_COOLDOWN_HOURS);
+                $updatedBeforeToday = (int) ($m['updated_before_today'] ?? 0) === 1;
+                $canAdvanceEarly = ($currentStreak === 0) || $updatedBeforeToday;
 
                 if ($wasDue || $canAdvanceEarly) {
                     $nextStreak = $currentStreak + 1;
@@ -342,14 +349,14 @@ final class SrsService {
                         SET correct_streak = ?,
                             ease_factor = ?,
                             interval_days = ?,
-                            next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY),
+                            next_review_at = TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL ? DAY)),
                             updated_at = NOW()
                         WHERE id = ?')
                         ->execute([$nextStreak, $nextEase, $nextInterval, $nextInterval, $m['id']]);
                     $reviewMode = $wasDue ? 'due' : 'early_advance';
                     $scheduleUpdated = true;
                 } else {
-                    // 24h Anti-Cramming cooldown: already advanced once in the last 24 hours
+                    // Calendar-day Anti-Cramming cooldown: already advanced once today (resets at 00:00 +07:00)
                     $nextStreak = $currentStreak;
                     $nextEase = round((float) $m['ease_factor'], 2);
                     $nextInterval = max(1, (int) $m['interval_days']);
@@ -357,7 +364,7 @@ final class SrsService {
                     $scheduleUpdated = false;
                 }
             } else {
-                // Wrong answer (whether due or early): learner forgot, reset to 1 day
+                // Wrong answer (whether due or early): learner forgot, reset to tomorrow 00:00
                 $wasDue = (int) ($m['is_due'] ?? 0) === 1;
                 $wrongCount = (int) $m['wrong_count'] + 1;
                 $nextStreak = 0;
@@ -368,7 +375,7 @@ final class SrsService {
                         correct_streak = 0,
                         ease_factor = ?,
                         interval_days = 1,
-                        next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                        next_review_at = TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY)),
                         last_wrong_at = NOW(),
                         updated_at = NOW()
                     WHERE id = ?')

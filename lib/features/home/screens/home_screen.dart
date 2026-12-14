@@ -7,8 +7,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
 import 'package:hisuesl/core/models/cefr_level.dart';
+import 'package:hisuesl/core/services/streak_service.dart';
 import 'package:hisuesl/widgets/app_stat_pill.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
+import 'package:hisuesl/widgets/streak_dialogs.dart';
 import 'package:hisuesl/features/learn/screens/learn_screen.dart';
 import 'package:hisuesl/features/home/screens/profile_screen.dart';
 import 'package:hisuesl/features/learn/models/topic_model.dart';
@@ -31,15 +33,50 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   final QuizService _quizService = QuizService();
+  final StreakService _streakService = StreakService();
+  bool _checkingStreak = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _quizService.syncOfflineHearts();
     AuthService().syncCurrentUserToBackend();
+    _checkExpiredStreak();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _quizService.syncOfflineHearts();
+      _checkExpiredStreak();
+    }
+  }
+
+  Future<void> _checkExpiredStreak() async {
+    if (_checkingStreak) return;
+    _checkingStreak = true;
+    try {
+      final res = await _streakService.checkAndResetExpiredStreak();
+      if (res.wasReset && res.previousStreak > 0 && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            showStreakBrokenDialog(context, previousStreak: res.previousStreak);
+          }
+        });
+      }
+    } finally {
+      _checkingStreak = false;
+    }
   }
 
   // --- CẬP NHẬT LIST MÀN HÌNH ---
@@ -158,7 +195,11 @@ class _PathViewState extends State<PathView> {
         final data = snapshot.data!.data();
         final int hearts = data?['hearts'] ?? 0;
         final int points = data?['points'] ?? 0;
-        final int streak = data?['dayStreak'] ?? 0;
+        final int rawStreak = (data?['dayStreak'] as num?)?.toInt() ?? 0;
+        final streakSnapshot = StreakService.evaluate(
+          rawStreak: rawStreak,
+          lastLearnDate: StreakService.parseTimestamp(data?['lastLearnDate']),
+        );
         final Timestamp? lastHeartUpdate = data?['lastHeartUpdate'];
         final Set<String> claimedChests =
             ((data?['claimedLevelChests'] as List?) ?? const [])
@@ -205,9 +246,31 @@ class _PathViewState extends State<PathView> {
                         child: HeartTimer(
                             hearts: hearts, lastUpdate: lastHeartUpdate)),
                     AppStatPill(
-                        icon: Icons.local_fire_department_rounded,
-                        value: "$streak",
-                        color: AppColors.streak),
+                      icon: Icons.local_fire_department_rounded,
+                      value: '${streakSnapshot.effectiveStreak}',
+                      color: switch (streakSnapshot.visualState) {
+                        StreakVisualState.activeToday => AppColors.streak,
+                        StreakVisualState.pendingToday =>
+                          Colors.orange.shade400,
+                        StreakVisualState.inactive => Colors.grey.shade500,
+                      },
+                      borderColor: switch (streakSnapshot.visualState) {
+                        StreakVisualState.activeToday => Colors.orange.shade300,
+                        StreakVisualState.pendingToday =>
+                          Colors.orange.shade200,
+                        StreakVisualState.inactive => Colors.grey.shade300,
+                      },
+                      backgroundColor: streakSnapshot.visualState ==
+                              StreakVisualState.activeToday
+                          ? Colors.orange.shade50
+                          : Colors.white,
+                      showAlertDot: streakSnapshot.visualState ==
+                          StreakVisualState.pendingToday,
+                      onTap: () => showStreakStatusDialog(
+                        context,
+                        snapshot: streakSnapshot,
+                      ),
+                    ),
                     AppStatPill(
                         icon: Icons.emoji_events_rounded,
                         value: "$points",

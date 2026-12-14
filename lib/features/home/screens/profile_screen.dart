@@ -7,6 +7,7 @@ import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
 import 'package:hisuesl/core/models/cefr_level.dart';
+import 'package:hisuesl/core/services/streak_service.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
 import 'package:hisuesl/features/auth/screens/login_screen.dart';
 import 'package:hisuesl/features/home/services/achievement_service.dart';
@@ -508,7 +509,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final String email = data['email'] ?? "Chưa có email";
         final String level = data['level'] ?? "Chưa chọn";
         final int totalPoints = (data['totalPoints'] as num?)?.toInt() ?? 0;
-        final int streak = (data['dayStreak'] as num?)?.toInt() ?? 0;
+        final int rawStreak = (data['dayStreak'] as num?)?.toInt() ?? 0;
+        final int streak = StreakService.evaluate(
+          rawStreak: rawStreak,
+          lastLearnDate: StreakService.parseTimestamp(data['lastLearnDate']),
+        ).effectiveStreak;
         final List<dynamic> learnedList = (data['learnedUnits'] as List?) ?? [];
         final int learnedCount = learnedList.length;
         final List<dynamic> claimedAchievements = (data['achievements'] as List?) ?? [];

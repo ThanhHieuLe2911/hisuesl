@@ -598,18 +598,26 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
           Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: TextButton.icon(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.grey.shade700,
+                  backgroundColor: Colors.grey.shade50,
+                  side: BorderSide(color: Colors.grey.shade400, width: 1.4),
+                  shape: const StadiumBorder(),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                ),
                 onPressed: () async {
                   await _recognizer.cancel();
                   widget.onSkip?.call();
                 },
-                icon: const Icon(Icons.volume_off_rounded,
-                    size: 18, color: Colors.grey),
+                icon: Icon(Icons.volume_off_rounded,
+                    size: 18, color: Colors.grey.shade700),
                 label: Text(
                   widget.skipButtonLabel ?? 'Hiện chưa tiện nói (Bỏ qua)',
                   style: GoogleFonts.dongle(
                     fontSize: 23,
-                    color: Colors.grey.shade700,
+                    color: Colors.grey.shade800,
                     fontWeight: FontWeight.bold,
                     height: 1.0,
                   ),

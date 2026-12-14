@@ -291,9 +291,9 @@ final class QuizGradingService {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$attemptId, $uid, $unitId, $cefrLevel, $correctCount, $totalQuestions, $accuracy, $passed ? 1 : 0, $pointsEarned, $maxStreak]);
 
-            // Batch-upsert quiet-room skipped speaking items (1 SQL round-trip)
+            // Batch-upsert quiet-room skipped speaking items (1 SQL round-trip; due at 00:00 next day)
             if (!empty($skippedIds)) {
-                $placeholders = implode(', ', array_fill(0, count($skippedIds), '(?, ?, ?, ?, 1, 0, 2.50, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())'));
+                $placeholders = implode(', ', array_fill(0, count($skippedIds), '(?, ?, ?, ?, 1, 0, 2.50, 1, TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY)), NOW())'));
                 $params = [];
                 foreach ($skippedIds as $qid) {
                     $params[] = $uid;
@@ -307,14 +307,14 @@ final class QuizGradingService {
                     ON DUPLICATE KEY UPDATE
                         correct_streak = 0,
                         interval_days = 1,
-                        next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                        next_review_at = TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY)),
                         last_wrong_at = NOW()")
                     ->execute($params);
             }
 
-            // Batch-upsert failed items (1 SQL round-trip instead of N queries)
+            // Batch-upsert failed items (1 SQL round-trip instead of N queries; due at 00:00 next day)
             if (!empty($wrongIds)) {
-                $placeholders = implode(', ', array_fill(0, count($wrongIds), '(?, ?, ?, ?, 1, 0, 2.30, 1, DATE_ADD(NOW(), INTERVAL 1 DAY), NOW())'));
+                $placeholders = implode(', ', array_fill(0, count($wrongIds), '(?, ?, ?, ?, 1, 0, 2.30, 1, TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY)), NOW())'));
                 $params = [];
                 foreach ($wrongIds as $qid) {
                     $params[] = $uid;
@@ -330,7 +330,7 @@ final class QuizGradingService {
                         correct_streak = 0,
                         ease_factor = GREATEST(1.30, ease_factor - 0.20),
                         interval_days = 1,
-                        next_review_at = DATE_ADD(NOW(), INTERVAL 1 DAY),
+                        next_review_at = TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY)),
                         last_wrong_at = NOW()")
                     ->execute($params);
             }
@@ -339,21 +339,21 @@ final class QuizGradingService {
             if (!empty($correctIds)) {
                 $inPh = implode(', ', array_fill(0, count($correctIds), '?'));
                 $mStmt = $db->prepare("SELECT id, question_id, correct_streak, ease_factor, interval_days,
-                        (next_review_at IS NULL OR next_review_at <= NOW()) AS is_due,
-                        TIMESTAMPDIFF(HOUR, updated_at, NOW()) AS hours_since_update
+                        (next_review_at IS NULL OR DATE(next_review_at) <= CURDATE()) AS is_due,
+                        (DATE(updated_at) < CURDATE()) AS updated_before_today
                     FROM user_mistakes WHERE user_uid = ? AND question_id IN ({$inPh})");
                 $mStmt->execute([$uid, ...$correctIds]);
                 $matched = $mStmt->fetchAll();
                 if (!empty($matched)) {
                     $updStmt = $db->prepare('UPDATE user_mistakes
-                        SET correct_streak = ?, ease_factor = ?, interval_days = ?, next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY), updated_at = NOW()
+                        SET correct_streak = ?, ease_factor = ?, interval_days = ?, next_review_at = TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL ? DAY)), updated_at = NOW()
                         WHERE id = ?');
                     foreach ($matched as $m) {
                         $curStreak = (int) $m['correct_streak'];
                         $isDue = (int) ($m['is_due'] ?? 0) === 1;
-                        $hoursSince = (int) ($m['hours_since_update'] ?? 0);
-                        // Enforce same 24h Anti-Cramming rule & 4-stage ladder (3-7-10-14+ days)
-                        if (!$isDue && $curStreak > 0 && $hoursSince < 24) {
+                        $updatedBeforeToday = (int) ($m['updated_before_today'] ?? 0) === 1;
+                        // Enforce same calendar-day Anti-Cramming rule & 4-stage ladder (3-7-10-14+ days)
+                        if (!$isDue && $curStreak > 0 && !$updatedBeforeToday) {
                             continue;
                         }
                         $nextStreak = $curStreak + 1;

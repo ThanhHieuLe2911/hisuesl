@@ -1,4 +1,6 @@
 <?php
+date_default_timezone_set('Asia/Ho_Chi_Minh');
+
 // Process environment takes precedence, so CLI checks can use an isolated database.
 $envFile = __DIR__ . '/../.env';
 if (is_file($envFile)) {
@@ -30,6 +32,9 @@ function connectDatabase(?string $database = null): PDO {
         PDO::ATTR_STRINGIFY_FETCHES => false,
         PDO::ATTR_TIMEOUT => 8,
     ];
+    if (defined('PDO::MYSQL_ATTR_INIT_COMMAND')) {
+        $options[PDO::MYSQL_ATTR_INIT_COMMAND] = "SET time_zone = '+07:00'";
+    }
 
     // Optional TLS for managed cloud MySQL (TiDB Cloud Serverless, Aiven, etc.)
     $sslMode = strtolower(trim(envValue('DB_SSL', '')));

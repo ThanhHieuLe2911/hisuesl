@@ -123,9 +123,10 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
         excludeSpeaking: widget.excludeSpeaking,
       );
       if (!mounted) return;
+      final orderedItems = _interleaveSpeaking(res.items);
       setState(() {
         _summary = res.summary;
-        _items = res.items;
+        _items = orderedItems;
         _currentIndex = 0;
         _correctCount = 0;
         _dueCorrectCount = 0;
@@ -148,6 +149,29 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
         _loadError = e.toString().replaceFirst('Exception: ', '');
       });
     }
+  }
+
+  /// Interleaves speaking challenges evenly among standard review questions
+  /// while preserving urgency ordering within each group so learners don't get
+  /// a monotonous block of 5 speaking cards in a row.
+  List<SrsItem> _interleaveSpeaking(List<SrsItem> items) {
+    final standard = items.where((e) => !e.isSpeaking).toList();
+    final speaking = items.where((e) => e.isSpeaking).toList();
+    if (standard.isEmpty || speaking.isEmpty) return List<SrsItem>.from(items);
+
+    final result = <SrsItem>[];
+    final step = (standard.length / speaking.length).ceil().clamp(1, 3);
+    int stdIdx = 0;
+    int spkIdx = 0;
+    while (stdIdx < standard.length || spkIdx < speaking.length) {
+      for (int i = 0; i < step && stdIdx < standard.length; i++) {
+        result.add(standard[stdIdx++]);
+      }
+      if (spkIdx < speaking.length) {
+        result.add(speaking[spkIdx++]);
+      }
+    }
+    return result;
   }
 
   void _setupCurrentItem() {
@@ -596,6 +620,39 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                       fontSize: 21,
                       color: Colors.grey.shade600,
                       height: 1.05,
+                    ),
+                  ),
+                ],
+                if (reward.streakIncremented && reward.newDayStreak > 0) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.shade50,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.orange.shade200),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.local_fire_department_rounded,
+                              color: AppColors.streak, size: 20),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Chuỗi ${reward.newDayStreak} ngày!',
+                            maxLines: 1,
+                            style: GoogleFonts.dongle(
+                              fontSize: 23,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.orange.shade900,
+                              height: 1.0,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

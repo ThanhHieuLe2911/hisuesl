@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hisuesl/core/services/notification_service.dart';
+import 'package:hisuesl/core/services/streak_service.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
 import 'package:hisuesl/features/learn/services/api_service.dart';
 import '../models/srs_item.dart';
@@ -152,6 +153,9 @@ class SrsService {
 
     bool heartRecovered = false;
     int finalHearts = 0;
+    int finalDayStreak = 0;
+    bool streakIncremented = false;
+    final now = DateTime.now();
 
     await _firestore.runTransaction((tx) async {
       final snap = await tx.get(userRef);
@@ -161,10 +165,13 @@ class SrsService {
       final int currentHearts = (data['hearts'] as num?)?.toInt() ?? 0;
       final int currentPoints = (data['points'] as num?)?.toInt() ?? 0;
       final int currentTotalPoints = (data['totalPoints'] as num?)?.toInt() ?? 0;
-      final int dayStreak = (data['dayStreak'] as num?)?.toInt() ?? 0;
+      final int currentStreak = (data['dayStreak'] as num?)?.toInt() ?? 0;
+      final DateTime? lastLearnDate =
+          StreakService.parseTimestamp(data['lastLearnDate']);
       final String name = (data['name'] as String?) ?? 'Người học HisuESL';
 
       finalHearts = currentHearts;
+      finalDayStreak = currentStreak;
       final updates = <String, dynamic>{};
 
       if (pointsEarned > 0) {
@@ -181,18 +188,31 @@ class SrsService {
         }
       }
 
+      // Any completed SRS review session with >= 1 answered item keeps/extends daily streak.
+      if (totalCount > 0) {
+        final nextStreakRes = StreakService.computeNextStreak(
+          currentStreak: currentStreak,
+          lastLearnDate: lastLearnDate,
+          now: now,
+        );
+        finalDayStreak = nextStreakRes.nextStreak;
+        streakIncremented = nextStreakRes.incremented;
+        updates['dayStreak'] = finalDayStreak;
+        updates['lastLearnDate'] = now;
+      }
+
       if (updates.isNotEmpty) {
         tx.update(userRef, updates);
       }
 
-      if (pointsEarned > 0) {
+      if (pointsEarned > 0 || streakIncremented) {
         tx.set(
           leaderboardRef,
           {
             'uid': user.uid,
             'name': name.isEmpty ? 'Người học HisuESL' : name,
             'totalPoints': currentTotalPoints + pointsEarned,
-            'dayStreak': dayStreak,
+            'dayStreak': finalDayStreak,
             'updatedAt': FieldValue.serverTimestamp(),
           },
           SetOptions(merge: true),
@@ -200,7 +220,7 @@ class SrsService {
       }
     });
 
-    if (_syncBackend && (pointsEarned > 0 || heartRecovered)) {
+    if (_syncBackend && (pointsEarned > 0 || heartRecovered || streakIncremented)) {
       unawaited(
         AuthService(auth: _auth, firestore: _firestore)
             .syncCurrentUserToBackend()
@@ -215,6 +235,8 @@ class SrsService {
       passed: passed,
       heartCapReached: heartCapReached,
       heartRecoveriesRemaining: heartRemaining,
+      newDayStreak: finalDayStreak,
+      streakIncremented: streakIncremented,
     );
   }
 

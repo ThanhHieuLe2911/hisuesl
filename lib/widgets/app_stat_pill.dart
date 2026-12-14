@@ -33,6 +33,9 @@ class AppStatPill extends StatelessWidget {
   final Color color;
   final VoidCallback? onTap;
   final bool showShadow;
+  final Color? borderColor;
+  final Color? backgroundColor;
+  final bool showAlertDot;
 
   const AppStatPill({
     super.key,
@@ -41,16 +44,19 @@ class AppStatPill extends StatelessWidget {
     required this.color,
     this.onTap,
     this.showShadow = true,
+    this.borderColor,
+    this.backgroundColor,
+    this.showAlertDot = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Widget content = Container(
+    final Widget pill = Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: backgroundColor ?? Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey.shade300, width: 2),
+        border: Border.all(color: borderColor ?? Colors.grey.shade300, width: 2),
         boxShadow: showShadow
             ? [
                 BoxShadow(
@@ -78,6 +84,28 @@ class AppStatPill extends StatelessWidget {
         ],
       ),
     );
+
+    final Widget content = showAlertDot
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              pill,
+              Positioned(
+                top: -2,
+                right: -2,
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade600,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : pill;
 
     if (onTap != null) {
       return GestureDetector(

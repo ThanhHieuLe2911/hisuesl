@@ -14,7 +14,6 @@ import 'package:hisuesl/features/srs/models/srs_item.dart';
 import 'package:hisuesl/features/srs/screens/srs_overview_screen.dart';
 import 'package:hisuesl/features/srs/screens/srs_review_screen.dart';
 import 'package:hisuesl/features/srs/services/srs_service.dart';
-import 'package:hisuesl/widgets/safe_dongle_text.dart';
 
 class _FakeSrsSpeechRecognizer implements SpeechRecognizerAdapter {
   final String scriptedResult;
@@ -561,14 +560,14 @@ void main() {
   test(
       'SrsSummary lifecycle separates active, upcoming, and graduated mastered counts',
       () {
+    final now = DateTime(2026, 12, 14, 22, 0);
     final active = SrsSummary.fromJson({
       'total_mistakes': 11,
       'active_count': 7,
       'due_count': 0,
       'upcoming_count': 7,
       'mastered_count': 4,
-      'next_due_at':
-          DateTime.now().add(const Duration(hours: 30)).toIso8601String(),
+      'next_due_at': '2026-12-16 00:00:00',
       'heart_recoveries_today': 2,
       'heart_recovery_limit': 2,
       'can_recover_heart': false,
@@ -576,8 +575,18 @@ void main() {
     expect(active.activeCount, 7);
     expect(active.upcomingCount, 7);
     expect(active.masteredCount, 4);
-    expect(active.daysUntilNextDue(), 2);
+    expect(active.daysUntilNextDue(now: now), 2);
     expect(active.canRecoverHeart, isFalse);
+
+    final tomorrowMidnight = SrsSummary.fromJson({
+      'total_mistakes': 1,
+      'active_count': 1,
+      'due_count': 0,
+      'upcoming_count': 1,
+      'mastered_count': 0,
+      'next_due_at': '2026-12-15 00:00:00',
+    });
+    expect(tomorrowMidnight.daysUntilNextDue(now: now), 1);
 
     final graduated = SrsSummary.fromJson({
       'total_mistakes': 5,
@@ -738,7 +747,7 @@ void main() {
     expect(find.text('Đã xong lượt ôn hôm nay!'), findsOneWidget);
     expect(find.text('Đạt từ 70% trở lên để nhận +1 tim miễn phí ♥'),
         findsOneWidget);
-    expect(find.bySemanticsLabel('ÔN 2 CÂU CẦN ƯU TIÊN'), findsOneWidget);
+    expect(find.text('ÔN CÁC CÂU QUAN TRỌNG'), findsOneWidget);
 
     // Scroll to verify mistake cards render with clean "Chủ đề: ..." and priority tier badge
     final scrollable = find.byType(Scrollable).first;
@@ -748,12 +757,7 @@ void main() {
       scrollable: scrollable,
     );
     expect(find.text('Chủ đề: Thời tiết'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is SafeDongleText && w.text == 'Ưu tiên cao • 1 ngày',
-      ),
-      findsWidgets,
-    );
+    expect(find.text('Quan trọng • 1 ngày'), findsWidgets);
     await tester.scrollUntilVisible(
       find.text('Chủ đề: Chào hỏi'),
       150,
@@ -773,27 +777,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.bySemanticsLabel('ÔN 1 CÂU CẦN ƯU TIÊN'), findsOneWidget);
+    expect(find.text('ÔN CÁC CÂU QUAN TRỌNG'), findsOneWidget);
+    expect(find.text('Danh sách câu cần ghi nhớ (1)'), findsOneWidget);
     expect(find.text('Chủ đề: Chào hỏi'), findsNothing);
-  });
-
-  test('SafeDongleText splits Ưu/ƯU/ưu into separate shaping runs cleanly', () {
-    expect(
-      SafeDongleText.splitShapingRuns('ÔN 5 CÂU CẦN ƯU TIÊN'),
-      ['ÔN 5 CÂU CẦN Ư', 'U TIÊN'],
-    );
-    expect(
-      SafeDongleText.splitShapingRuns('Ưu tiên cao • 1 ngày'),
-      ['Ư', 'u tiên cao • 1 ngày'],
-    );
-    expect(
-      SafeDongleText.splitShapingRuns('Đang lưu kết quả'),
-      ['Đang lư', 'u kết quả'],
-    );
-    expect(
-      SafeDongleText.splitShapingRuns('ÔN 5 CÂU NGAY'),
-      ['ÔN 5 CÂU NGAY'],
-    );
   });
 
   test('SrsItem.priorityLabel reflects 4-stage 1-3-7-10-14 ladder accurately', () {
@@ -819,7 +805,7 @@ void main() {
         );
 
     expect(mk(0, due: true).priorityLabel, 'Cần ôn hôm nay');
-    expect(mk(0).priorityLabel, 'Ưu tiên cao • 1 ngày');
+    expect(mk(0).priorityLabel, 'Quan trọng • 1 ngày');
     expect(mk(1).priorityLabel, 'Đang củng cố • 3 ngày');
     expect(mk(2).priorityLabel, 'Cần nhắc lại • 7 ngày');
     expect(mk(3).priorityLabel, 'Sắp nhớ vững • 10 ngày');

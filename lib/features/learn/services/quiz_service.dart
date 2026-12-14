@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/models/cefr_level.dart';
+import '../../../core/services/streak_service.dart';
 import '../../auth/services/auth_service.dart';
 import '../models/unit_progress.dart';
 import 'api_service.dart';
@@ -386,27 +387,15 @@ class QuizService {
       int currentPoints = (data['points'] as num?)?.toInt() ?? 0;
       int totalPoints = (data['totalPoints'] as num?)?.toInt() ?? 0;
       int currentStreak = (data['dayStreak'] as num?)?.toInt() ?? 0;
+      final DateTime? lastLearnDate =
+          StreakService.parseTimestamp(data['lastLearnDate']);
 
-      Timestamp? lastLearnTs = data['lastLearnDate'];
-      DateTime? lastLearnDate = lastLearnTs?.toDate().toLocal();
-
-      int newStreak = currentStreak;
-      if (lastLearnDate == null) {
-        newStreak = 1;
-      } else {
-        final todayDate = DateTime(now.year, now.month, now.day);
-        final lastDate = DateTime(
-            lastLearnDate.year, lastLearnDate.month, lastLearnDate.day);
-        final difference = todayDate.difference(lastDate).inDays;
-
-        if (difference <= 0) {
-          newStreak = currentStreak > 0 ? currentStreak : 1;
-        } else if (difference == 1) {
-          newStreak = currentStreak + 1;
-        } else {
-          newStreak = 1;
-        }
-      }
+      final nextStreakRes = StreakService.computeNextStreak(
+        currentStreak: currentStreak,
+        lastLearnDate: lastLearnDate,
+        now: now,
+      );
+      final int newStreak = nextStreakRes.nextStreak;
 
       final nextTotalPoints = totalPoints + finalPoints;
       final userUpdate = <String, dynamic>{

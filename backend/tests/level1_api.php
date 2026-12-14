@@ -195,7 +195,7 @@ check($srsQueue['status'] === 200
     && ($srsQueue['json']['summary']['due_count'] ?? -1) === 0
     && ($srsQueue['json']['summary']['can_recover_heart'] ?? false) === true, 'GET /api/srs/queue returns active/upcoming summary without leaking correct_answer');
 
-// Stage 1 (early review on fresh miss streak=0): immediately advances 1->3 days!
+// Stage 1 (early review on fresh miss streak=0): immediately advances 1->3 days (scheduled at 00:00 +07:00)!
 $rev1 = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'cat'], $jwt);
 check($rev1['status'] === 200
     && $rev1['json']['is_correct'] === true
@@ -203,39 +203,41 @@ check($rev1['status'] === 200
     && ($rev1['json']['review_mode'] ?? '') === 'early_advance'
     && ($rev1['json']['srs']['correct_streak'] ?? 0) === 1
     && ($rev1['json']['srs']['interval_days'] ?? 0) === 3
-    && ($rev1['json']['srs']['mastery_stage'] ?? '') === 'reviewing', 'SRS early review on fresh miss (streak=0) advances stage #1 to 3 days');
+    && str_ends_with((string) ($rev1['json']['srs']['next_review_at'] ?? ''), '00:00:00')
+    && ($rev1['json']['srs']['mastery_stage'] ?? '') === 'reviewing', 'SRS early review on fresh miss (streak=0) advances stage #1 to 3 days at 00:00 midnight');
 
-// 24h Anti-Cramming guard: repeating same item early within 24h must NOT jump again!
+// Calendar-day Anti-Cramming guard: repeating same item on the same calendar day must NOT jump again!
 $revCram = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'cat'], $jwt);
 check($revCram['status'] === 200
     && $revCram['json']['is_correct'] === true
     && ($revCram['json']['schedule_updated'] ?? true) === false
     && ($revCram['json']['review_mode'] ?? '') === 'early_cooldown'
     && ($revCram['json']['srs']['correct_streak'] ?? -1) === 1
-    && ($revCram['json']['srs']['interval_days'] ?? 0) === 3, '24h Anti-Cramming blocks advancing the same item twice in 1 day');
+    && ($revCram['json']['srs']['interval_days'] ?? 0) === 3, 'Calendar-day Anti-Cramming blocks advancing the same item twice on the same day');
 
-// Urgency-first ordering: $qArr (streak=0, can_advance_now=true) ranks AHEAD of $qType (in 24h cooldown)
+// Urgency-first ordering: $qArr (streak=0, can_advance_now=true) ranks AHEAD of $qType (in same-day cooldown)
 $urgencyQueue = $apiJson('GET', '/api/srs/queue?limit=10&include_upcoming=1', null, $jwt);
 check($urgencyQueue['status'] === 200
     && ($urgencyQueue['json']['items'][0]['question_id'] ?? '') === $qArr
     && ($urgencyQueue['json']['items'][0]['can_advance_now'] ?? false) === true
     && ($urgencyQueue['json']['items'][1]['question_id'] ?? '') === $qType
-    && ($urgencyQueue['json']['items'][1]['can_advance_now'] ?? true) === false, 'Urgency-first queue ranks fresh high-priority item ahead of 24h-cooldown item');
+    && ($urgencyQueue['json']['items'][1]['can_advance_now'] ?? true) === false, 'Urgency-first queue ranks fresh high-priority item ahead of same-day cooldown item');
 
 $makeDue = function (string $qid) use ($db, $uid): void {
-    $db->prepare('UPDATE user_mistakes SET next_review_at = DATE_SUB(NOW(), INTERVAL 1 HOUR) WHERE user_uid = ? AND question_id = ?')
+    // Even if a legacy timestamp is later today (23:59:00), DATE(next_review_at) <= CURDATE() marks it due at 00:00!
+    $db->prepare("UPDATE user_mistakes SET next_review_at = TIMESTAMP(CURDATE(), '23:59:00') WHERE user_uid = ? AND question_id = ?")
         ->execute([$uid, $qid]);
 };
 
-// Stage 2 (early review after >=24h elapsed): advances 3->7 days!
-$db->prepare('UPDATE user_mistakes SET updated_at = DATE_SUB(NOW(), INTERVAL 25 HOUR) WHERE user_uid = ? AND question_id = ?')
+// Stage 2 (early review on next calendar day, DATE(updated_at) < CURDATE()): advances 3->7 days!
+$db->prepare("UPDATE user_mistakes SET updated_at = TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '23:55:00') WHERE user_uid = ? AND question_id = ?")
     ->execute([$uid, $qType]);
 $rev2 = $apiJson('POST', '/api/srs/review', ['question_id' => $qType, 'answer' => 'cat'], $jwt);
 check($rev2['status'] === 200
     && ($rev2['json']['schedule_updated'] ?? false) === true
     && ($rev2['json']['review_mode'] ?? '') === 'early_advance'
     && ($rev2['json']['srs']['correct_streak'] ?? 0) === 2
-    && ($rev2['json']['srs']['interval_days'] ?? 0) === 7, 'SRS early review after 24h cooldown advances stage #2 to 7 days');
+    && ($rev2['json']['srs']['interval_days'] ?? 0) === 7, 'SRS early review after crossing 00:00 new day advances stage #2 to 7 days');
 
 // Stage 3 (due review): hits the 10-day buffer milestone (NOT mastered yet!)
 $makeDue($qType);

@@ -4,7 +4,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
 import 'package:hisuesl/features/speaking/services/speech_service.dart';
 import 'package:hisuesl/widgets/ipa_text.dart';
-import 'package:hisuesl/widgets/safe_dongle_text.dart';
 import '../models/srs_item.dart';
 import '../services/srs_service.dart';
 import 'srs_review_screen.dart';
@@ -108,8 +107,8 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
 
     final bool startDueMode = filteredDue.isNotEmpty;
     final int sessionCount = startDueMode
-        ? math.min(10, filteredDue.length)
-        : math.min(5, filteredItems.length);
+        ? math.min(30, filteredDue.length)
+        : math.min(30, filteredItems.length);
 
     return PopScope(
       canPop: false,
@@ -381,7 +380,7 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
                   color: statusBg,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: SafeDongleText(
+                child: Text(
                   statusText,
                   style: GoogleFonts.dongle(
                     fontSize: 18,
@@ -446,7 +445,7 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
     final Color btnColor = startDueMode ? Colors.indigo : Colors.teal;
     final String btnLabel = startDueMode
         ? 'ÔN $sessionCount CÂU NGAY'
-        : 'ÔN $sessionCount CÂU CẦN ƯU TIÊN';
+        : 'ÔN CÁC CÂU QUAN TRỌNG';
 
     return Container(
       decoration: BoxDecoration(
@@ -483,7 +482,7 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
                   : null,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: SafeDongleText(
+                child: Text(
                   canStart ? btnLabel : 'CHƯA CÓ CÂU PHÙ HỢP',
                   style: GoogleFonts.dongle(
                     fontSize: 28,
