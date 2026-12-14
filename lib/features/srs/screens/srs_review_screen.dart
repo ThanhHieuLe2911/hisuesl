@@ -302,9 +302,15 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
       scheduleMsg = isCorrect
           ? 'Đã sửa đúng! Hệ thống sẽ nhắc lại sau 1 ngày để nhớ chắc.'
           : 'Hãy ghi nhớ đáp án đúng — hệ thống sẽ nhắc lại vào ngày mai.';
-    } else if (isCorrect && result.isEarlyReview && !result.scheduleUpdated) {
+    } else if (isCorrect && result.masteryStage == 'mastered' && result.scheduleUpdated) {
       scheduleMsg =
-          'Luyện thêm tự do — giữ nguyên lịch ôn sau ${result.intervalDays} ngày';
+          'Xuất sắc! Bạn đã vượt qua đủ 4 chu kỳ và nhớ vững câu này!';
+    } else if (isCorrect && result.isEarlyAdvance && result.scheduleUpdated) {
+      scheduleMsg =
+          'Tiến bộ tốt! Đã nâng lịch ôn lên sau ${result.intervalDays} ngày';
+    } else if (isCorrect && !result.scheduleUpdated) {
+      scheduleMsg =
+          'Câu này đã nâng bậc hôm nay — giữ lịch sau ${result.intervalDays} ngày để nhớ bền hơn';
     } else if (isCorrect) {
       scheduleMsg =
           'Ghi nhớ tốt! Sẽ nhắc ôn lại sau ${result.intervalDays} ngày';
@@ -618,7 +624,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                 if (isEarlyPractice && !reward.heartRecovered) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Ôn đúng hạn để nhận thêm điểm thưởng và nâng lịch nhớ dài hơn.',
+                    'Mỗi câu được nâng tối đa 1 bậc chu kỳ mỗi ngày để đảm bảo nhớ lâu.',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.dongle(
                       fontSize: 21,
@@ -1010,7 +1016,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: _metaChip(
-                        'Chủ đề: ${currentItem.unitTitle}, Cấp độ: ${currentItem.cefrLevel}',
+                        'Chủ đề: ${currentItem.unitTitle}',
                         Colors.indigo.shade50,
                         Colors.indigo.shade700,
                       ),

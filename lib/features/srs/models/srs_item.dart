@@ -92,6 +92,7 @@ class SrsItem {
   final int intervalDays;
   final DateTime? nextReviewAt;
   final bool isDue;
+  final bool canAdvanceNow;
   final String masteryStage;
   final QuestionModel question;
   final SpeakingChallenge? speakingChallenge;
@@ -103,6 +104,15 @@ class SrsItem {
     final diffHours = nextReviewAt!.difference(now ?? DateTime.now()).inHours;
     if (diffHours <= 24) return 1;
     return ((diffHours + 23) ~/ 24).clamp(1, 60);
+  }
+
+  /// Human-friendly priority tier matching the 4-stage ladder (1 → 3 → 7 → 10 → 14+ days).
+  String get priorityLabel {
+    if (isDue) return 'Cần ôn hôm nay';
+    if (correctStreak <= 0) return 'Ưu tiên cao • 1 ngày';
+    if (correctStreak == 1) return 'Đang củng cố • 3 ngày';
+    if (correctStreak == 2) return 'Cần nhắc lại • 7 ngày';
+    return 'Sắp nhớ vững • 10 ngày';
   }
 
   String get typeLabel {
@@ -130,6 +140,7 @@ class SrsItem {
     required this.intervalDays,
     required this.nextReviewAt,
     required this.isDue,
+    this.canAdvanceNow = true,
     required this.masteryStage,
     required this.question,
     this.speakingChallenge,
@@ -186,6 +197,10 @@ class SrsItem {
       intervalDays: (json['interval_days'] as num?)?.toInt() ?? 1,
       nextReviewAt: _parseServerDate(json['next_review_at']?.toString()),
       isDue: json['is_due'] == true,
+      canAdvanceNow: json.containsKey('can_advance_now')
+          ? json['can_advance_now'] == true
+          : (json['is_due'] == true ||
+              ((json['correct_streak'] as num?)?.toInt() ?? 0) == 0),
       masteryStage: json['mastery_stage']?.toString() ?? 'learning',
       question: question,
       speakingChallenge: speakingChallenge,
@@ -232,7 +247,12 @@ class SrsReviewResult {
     this.reviewMode = 'due',
   });
 
-  bool get isEarlyReview => reviewMode == 'early';
+  bool get isEarlyReview =>
+      reviewMode == 'early' ||
+      reviewMode == 'early_advance' ||
+      reviewMode == 'early_cooldown';
+  bool get isEarlyAdvance => reviewMode == 'early_advance';
+  bool get isEarlyCooldown => reviewMode == 'early_cooldown';
   bool get isRetryReview => reviewMode == 'retry';
 
   factory SrsReviewResult.fromJson(Map<String, dynamic> json) {

@@ -338,21 +338,31 @@ final class QuizGradingService {
             // Single IN(...) query for correct answers instead of N per-question SELECTs
             if (!empty($correctIds)) {
                 $inPh = implode(', ', array_fill(0, count($correctIds), '?'));
-                $mStmt = $db->prepare("SELECT id, question_id, correct_streak, ease_factor, interval_days
+                $mStmt = $db->prepare("SELECT id, question_id, correct_streak, ease_factor, interval_days,
+                        (next_review_at IS NULL OR next_review_at <= NOW()) AS is_due,
+                        TIMESTAMPDIFF(HOUR, updated_at, NOW()) AS hours_since_update
                     FROM user_mistakes WHERE user_uid = ? AND question_id IN ({$inPh})");
                 $mStmt->execute([$uid, ...$correctIds]);
                 $matched = $mStmt->fetchAll();
                 if (!empty($matched)) {
                     $updStmt = $db->prepare('UPDATE user_mistakes
-                        SET correct_streak = ?, ease_factor = ?, interval_days = ?, next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY)
+                        SET correct_streak = ?, ease_factor = ?, interval_days = ?, next_review_at = DATE_ADD(NOW(), INTERVAL ? DAY), updated_at = NOW()
                         WHERE id = ?');
                     foreach ($matched as $m) {
-                        $nextStreak = (int) $m['correct_streak'] + 1;
+                        $curStreak = (int) $m['correct_streak'];
+                        $isDue = (int) ($m['is_due'] ?? 0) === 1;
+                        $hoursSince = (int) ($m['hours_since_update'] ?? 0);
+                        // Enforce same 24h Anti-Cramming rule & 4-stage ladder (3-7-10-14+ days)
+                        if (!$isDue && $curStreak > 0 && $hoursSince < 24) {
+                            continue;
+                        }
+                        $nextStreak = $curStreak + 1;
                         $nextEase = min(2.80, (float) $m['ease_factor'] + 0.10);
                         $nextInterval = match (true) {
                             $nextStreak === 1 => 3,
                             $nextStreak === 2 => 7,
-                            default => min(60, (int) round((int) $m['interval_days'] * $nextEase)),
+                            $nextStreak === 3 => 10,
+                            default => min(60, max(14, (int) round(max(10, (int) $m['interval_days']) * $nextEase))),
                         };
                         $updStmt->execute([$nextStreak, $nextEase, $nextInterval, $nextInterval, $m['id']]);
                     }

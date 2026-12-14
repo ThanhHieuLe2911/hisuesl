@@ -322,13 +322,25 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
   }
 
   Widget _buildMistakeCard(SrsItem item) {
-    final bool isDue = item.isDue;
-    final String statusText =
-        isDue ? 'Cần ôn hôm nay' : 'Nhắc sau ${item.daysUntilReview()} ngày';
-    final Color statusBg =
-        isDue ? Colors.orange.shade50 : Colors.grey.shade100;
-    final Color statusFg =
-        isDue ? Colors.orange.shade900 : Colors.grey.shade700;
+    final String statusText = item.priorityLabel;
+    final Color statusBg;
+    final Color statusFg;
+    if (item.isDue) {
+      statusBg = Colors.orange.shade100;
+      statusFg = Colors.orange.shade900;
+    } else if (item.correctStreak <= 0) {
+      statusBg = Colors.red.shade50;
+      statusFg = Colors.red.shade800;
+    } else if (item.correctStreak == 1) {
+      statusBg = Colors.blue.shade50;
+      statusFg = Colors.blue.shade800;
+    } else if (item.correctStreak == 2) {
+      statusBg = Colors.purple.shade50;
+      statusFg = Colors.purple.shade800;
+    } else {
+      statusBg = Colors.green.shade50;
+      statusFg = Colors.green.shade800;
+    }
 
     final String previewText = item.isSpeaking
         ? (item.speakingChallenge?.isSentence == true
@@ -347,21 +359,20 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text(
-                  'Chủ đề: ${item.unitTitle}, Cấp độ: ${item.cefrLevel}',
-                  style: GoogleFonts.dongle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.indigo.shade700,
-                    height: 1.05,
-                  ),
+              Text(
+                'Chủ đề: ${item.unitTitle}',
+                style: GoogleFonts.dongle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.indigo.shade700,
+                  height: 1.05,
                 ),
               ),
-              const SizedBox(width: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -433,11 +444,8 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
   }) {
     final Color btnColor = startDueMode ? Colors.indigo : Colors.teal;
     final String btnLabel = startDueMode
-        ? 'ÔN $sessionCount CÂU HÔM NAY'
-        : 'LUYỆN TẬP $sessionCount CÂU';
-    final String caption = startDueMode
-        ? 'Không mất tim • Đạt từ 70% trở lên để vượt qua'
-        : 'Luyện thêm tự do • Không mất tim • Giữ nguyên lịch nhắc';
+        ? 'ÔN $sessionCount CÂU NGAY'
+        : 'ÔN $sessionCount CÂU CẦN ƯU TIÊN';
 
     return Container(
       decoration: BoxDecoration(
@@ -454,51 +462,36 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: btnColor,
-                    disabledBackgroundColor: Colors.grey.shade300,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: canStart ? 2 : 0,
-                  ),
-                  onPressed: canStart
-                      ? () => _startSession(
-                            startDueMode: startDueMode,
-                            sessionCount: sessionCount,
-                          )
-                      : null,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      canStart ? btnLabel : 'CHƯA CÓ CÂU PHÙ HỢP',
-                      style: GoogleFonts.dongle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                        color: canStart ? Colors.white : Colors.grey.shade600,
-                      ),
-                    ),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: btnColor,
+                disabledBackgroundColor: Colors.grey.shade300,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                elevation: canStart ? 2 : 0,
+              ),
+              onPressed: canStart
+                  ? () => _startSession(
+                        startDueMode: startDueMode,
+                        sessionCount: sessionCount,
+                      )
+                  : null,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  canStart ? btnLabel : 'CHƯA CÓ CÂU PHÙ HỢP',
+                  style: GoogleFonts.dongle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: canStart ? Colors.white : Colors.grey.shade600,
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                caption,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.dongle(
-                  fontSize: 19,
-                  color: Colors.grey.shade600,
-                  height: 1.05,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

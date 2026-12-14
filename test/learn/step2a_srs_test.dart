@@ -211,7 +211,7 @@ class _WidgetTestSrsService extends SrsService {
         nextReviewAt: DateTime(2026, 12, 12, 8, 0),
         masteryStage: 'reviewing',
         scheduleUpdated: false,
-        reviewMode: 'early',
+        reviewMode: 'early_cooldown',
       );
     }
     return SrsReviewResult(
@@ -430,7 +430,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Không mất tim'), findsOneWidget);
-    expect(find.text('Chủ đề: Chào hỏi, Cấp độ: B1'), findsOneWidget);
+    expect(find.text('Chủ đề: Chào hỏi'), findsOneWidget);
     expect(find.text('Đáng tin cậy'), findsOneWidget);
 
     await tester.tap(find.text('Đáng tin cậy'));
@@ -684,14 +684,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Luyện thêm'), findsOneWidget);
-    expect(find.text('Chủ đề: Chào hỏi, Cấp độ: B1'), findsOneWidget);
+    expect(find.text('Chủ đề: Chào hỏi'), findsOneWidget);
 
     await tester.tap(find.text('Đáng tin cậy'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('KIỂM TRA'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Luyện thêm tự do — giữ nguyên lịch ôn'),
+    expect(find.textContaining('Câu này đã nâng bậc hôm nay — giữ lịch sau 3 ngày'),
         findsOneWidget);
 
     await tester.tap(find.text('HOÀN TẤT ÔN TẬP'));
@@ -737,22 +737,23 @@ void main() {
     expect(find.text('Đã xong lượt ôn hôm nay!'), findsOneWidget);
     expect(find.text('Đạt từ 70% trở lên để nhận +1 tim miễn phí ♥'),
         findsOneWidget);
-    expect(find.text('LUYỆN TẬP 2 CÂU'), findsOneWidget);
+    expect(find.text('ÔN 2 CÂU CẦN ƯU TIÊN'), findsOneWidget);
 
-    // Scroll to verify mistake cards render with exact "Chủ đề: ..., Cấp độ: ..." format
+    // Scroll to verify mistake cards render with clean "Chủ đề: ..." and priority tier badge
     final scrollable = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(
-      find.text('Chủ đề: Thời tiết, Cấp độ: B1'),
+      find.text('Chủ đề: Thời tiết'),
       150,
       scrollable: scrollable,
     );
-    expect(find.text('Chủ đề: Thời tiết, Cấp độ: B1'), findsOneWidget);
+    expect(find.text('Chủ đề: Thời tiết'), findsOneWidget);
+    expect(find.text('Ưu tiên cao • 1 ngày'), findsWidgets);
     await tester.scrollUntilVisible(
-      find.text('Chủ đề: Chào hỏi, Cấp độ: B1'),
+      find.text('Chủ đề: Chào hỏi'),
       150,
       scrollable: scrollable,
     );
-    expect(find.text('Chủ đề: Chào hỏi, Cấp độ: B1'), findsOneWidget);
+    expect(find.text('Chủ đề: Chào hỏi'), findsOneWidget);
 
     // Scroll back up to the speaking toggle and tap it to exclude speaking items
     await tester.scrollUntilVisible(
@@ -766,8 +767,37 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('LUYỆN TẬP 1 CÂU'), findsOneWidget);
-    expect(find.text('Chủ đề: Chào hỏi, Cấp độ: B1'), findsNothing);
+    expect(find.text('ÔN 1 CÂU CẦN ƯU TIÊN'), findsOneWidget);
+    expect(find.text('Chủ đề: Chào hỏi'), findsNothing);
+  });
+
+  test('SrsItem.priorityLabel reflects 4-stage 1-3-7-10-14 ladder accurately', () {
+    SrsItem mk(int streak, {bool due = false}) => SrsItem(
+          questionId: 'q1',
+          unitId: 1,
+          unitTitle: 'Thời tiết',
+          cefrLevel: 'B1',
+          wrongCount: 1,
+          correctStreak: streak,
+          easeFactor: 2.3,
+          intervalDays: 1,
+          nextReviewAt: null,
+          isDue: due,
+          masteryStage: 'reviewing',
+          question: QuestionModel(
+            id: 'q1',
+            unitId: 1,
+            cefrLevel: 'B1',
+            type: QuestionType.typing,
+            questionText: 'test',
+          ),
+        );
+
+    expect(mk(0, due: true).priorityLabel, 'Cần ôn hôm nay');
+    expect(mk(0).priorityLabel, 'Ưu tiên cao • 1 ngày');
+    expect(mk(1).priorityLabel, 'Đang củng cố • 3 ngày');
+    expect(mk(2).priorityLabel, 'Cần nhắc lại • 7 ngày');
+    expect(mk(3).priorityLabel, 'Sắp nhớ vững • 10 ngày');
   });
 }
 
