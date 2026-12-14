@@ -119,12 +119,15 @@ final class SrsService {
         return 'learning';
     }
 
-    public static function queue(PDO $db, string $uid, int $limit = 10, bool $includeUpcoming = false): array {
+    public static function queue(PDO $db, string $uid, int $limit = 10, bool $includeUpcoming = false, bool $excludeSpeaking = false): array {
         $limit = max(1, min(30, $limit));
         $summary = self::summary($db, $uid);
 
         $mastered = self::MASTERED_SQL;
         $whereDue = $includeUpcoming ? '' : ' AND (m.next_review_at IS NULL OR m.next_review_at <= NOW())';
+        $whereType = $excludeSpeaking
+            ? " AND LEFT(m.question_id, 3) NOT IN ('sw_', 'ss_') AND q.id IS NOT NULL"
+            : ' AND (q.id IS NOT NULL OR v.id IS NOT NULL)';
         $sql = "SELECT m.question_id, m.unit_id, m.cefr_level, m.wrong_count, m.correct_streak,
                        m.ease_factor, m.interval_days, m.next_review_at, m.last_wrong_at,
                        (m.next_review_at IS NULL OR m.next_review_at <= NOW()) AS is_due,
@@ -137,7 +140,7 @@ final class SrsService {
                 LEFT JOIN vocabularies v
                     ON LEFT(m.question_id, 3) IN ('sw_', 'ss_') AND v.id = SUBSTRING(m.question_id, 4)
                 LEFT JOIN topics t ON t.id = m.unit_id
-                WHERE m.user_uid = ? AND (q.id IS NOT NULL OR v.id IS NOT NULL) AND NOT {$mastered}" . $whereDue . '
+                WHERE m.user_uid = ?" . $whereType . " AND NOT {$mastered}" . $whereDue . '
                 ORDER BY is_due DESC, m.next_review_at ASC, m.wrong_count DESC
                 LIMIT ' . $limit;
 

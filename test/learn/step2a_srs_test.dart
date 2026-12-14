@@ -11,6 +11,7 @@ import 'package:hisuesl/features/learn/models/question_model.dart';
 import 'package:hisuesl/features/learn/services/api_service.dart';
 import 'package:hisuesl/features/speaking/services/speech_service.dart';
 import 'package:hisuesl/features/srs/models/srs_item.dart';
+import 'package:hisuesl/features/srs/screens/srs_overview_screen.dart';
 import 'package:hisuesl/features/srs/screens/srs_review_screen.dart';
 import 'package:hisuesl/features/srs/services/srs_service.dart';
 
@@ -59,6 +60,7 @@ class _SpeakingSrsTestService extends SrsService {
   Future<SrsQueueResponse> fetchQueue({
     int limit = 10,
     bool includeUpcoming = false,
+    bool excludeSpeaking = false,
   }) async {
     return SrsQueueResponse(
       summary: const SrsSummary(
@@ -135,6 +137,7 @@ class _WidgetTestSrsService extends SrsService {
   Future<SrsQueueResponse> fetchQueue({
     int limit = 10,
     bool includeUpcoming = false,
+    bool excludeSpeaking = false,
   }) async {
     return SrsQueueResponse(
       summary: SrsSummary(
@@ -364,16 +367,17 @@ void main() {
     expect(rev.intervalDays, 3);
     expect(rev.correctStreak, 1);
 
-    // Below 60% does NOT recover heart
-    final failReward = await srs.completeSessionReward(
-      correctCount: 0,
-      totalCount: 1,
+    // 60% (6/10) does NOT pass or recover heart (threshold is 70%)
+    final fail60Reward = await srs.completeSessionReward(
+      correctCount: 6,
+      totalCount: 10,
       recoverHeart: true,
     );
-    expect(failReward.heartRecovered, isFalse);
+    expect(fail60Reward.passed, isFalse);
+    expect(fail60Reward.heartRecovered, isFalse);
     expect((await db.collection('users').doc('u1').get()).data()?['hearts'], 0);
 
-    // >= 60% recovers +1 heart and awards +5 XP
+    // >= 70% recovers +1 heart and awards +5 XP per correct answer
     final passReward = await srs.completeSessionReward(
       correctCount: 1,
       totalCount: 1,
@@ -385,11 +389,11 @@ void main() {
 
     final userDoc = (await db.collection('users').doc('u1').get()).data()!;
     expect(userDoc['hearts'], 1);
-    expect(userDoc['points'], 835);
-    expect(userDoc['totalPoints'], 9165);
+    expect(userDoc['points'], 865);
+    expect(userDoc['totalPoints'], 9195);
     final lbDoc =
         (await db.collection('leaderboard').doc('u1').get()).data()!;
-    expect(lbDoc['totalPoints'], 9165);
+    expect(lbDoc['totalPoints'], 9195);
   });
 
   testWidgets(
@@ -426,6 +430,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Không mất tim'), findsOneWidget);
+    expect(find.text('Chủ đề: Chào hỏi, Cấp độ: B1'), findsOneWidget);
     expect(find.text('Đáng tin cậy'), findsOneWidget);
 
     await tester.tap(find.text('Đáng tin cậy'));
@@ -441,7 +446,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Hoàn thành ôn tập!'), findsOneWidget);
+    expect(find.text('Làm tốt lắm!'), findsOneWidget);
     expect(find.text('+1 Tim miễn phí! (1/5)'), findsOneWidget);
     expect((await db.collection('users').doc('u1').get()).data()?['hearts'], 1);
   });
@@ -628,7 +633,7 @@ void main() {
     await tester.tap(find.text('SỬA 1 CÂU VỪA NHẦM'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Sửa lại câu vừa nhầm'), findsOneWidget);
+    expect(find.text('Cùng sửa lại câu vừa sai (1/1)'), findsOneWidget);
 
     // Now answer correctly in remediation
     await tester.tap(find.text('Đáng tin cậy'));
@@ -643,7 +648,8 @@ void main() {
     await tester.tap(find.text('HOÀN TẤT ÔN TẬP'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Hoàn thành ôn tập!'), findsOneWidget);
+    // First-pass score was 0/1 -> truthful title "Chưa đạt lượt ôn này", plus remediation badge
+    expect(find.text('Chưa đạt lượt ôn này'), findsOneWidget);
     expect(find.text('Đã sửa đúng 1 câu vừa nhầm!'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -677,7 +683,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Luyện thêm • Giữ nguyên lịch'), findsOneWidget);
+    expect(find.text('Luyện thêm'), findsOneWidget);
+    expect(find.text('Chủ đề: Chào hỏi, Cấp độ: B1'), findsOneWidget);
 
     await tester.tap(find.text('Đáng tin cậy'));
     await tester.pumpAndSettle();
@@ -690,9 +697,149 @@ void main() {
     await tester.tap(find.text('HOÀN TẤT ÔN TẬP'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Luyện thêm'), findsOneWidget);
+    expect(find.text('Làm tốt lắm!'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Luyện thêm'),
+      ),
+      findsOneWidget,
+    );
     expect((await db.collection('users').doc('u_early').get()).data()?['points'],
         200);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'SrsOverviewScreen shows readable list, Topic/Level format, 70% heart banner, and speaking filter toggle at 360px',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'isSoundEnabled': false});
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final db = FakeFirebaseFirestore();
+    final auth =
+        MockFirebaseAuth(mockUser: MockUser(uid: 'u_ov'), signedIn: true);
+    final srs = _OverviewTestSrsService(firestore: db, auth: auth);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SrsOverviewScreen(
+          forHeartRecovery: true,
+          srsService: srs,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Đã xong lượt ôn hôm nay!'), findsOneWidget);
+    expect(find.text('Đạt từ 70% trở lên để nhận +1 tim miễn phí ♥'),
+        findsOneWidget);
+    expect(find.text('LUYỆN TẬP 2 CÂU'), findsOneWidget);
+
+    // Scroll to verify mistake cards render with exact "Chủ đề: ..., Cấp độ: ..." format
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Chủ đề: Thời tiết, Cấp độ: B1'),
+      150,
+      scrollable: scrollable,
+    );
+    expect(find.text('Chủ đề: Thời tiết, Cấp độ: B1'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Chủ đề: Chào hỏi, Cấp độ: B1'),
+      150,
+      scrollable: scrollable,
+    );
+    expect(find.text('Chủ đề: Chào hỏi, Cấp độ: B1'), findsOneWidget);
+
+    // Scroll back up to the speaking toggle and tap it to exclude speaking items
+    await tester.scrollUntilVisible(
+      find.text('Bao gồm câu phát âm (Micro)'),
+      -200,
+      scrollable: scrollable,
+    );
+    await tester.ensureVisible(find.text('Bao gồm câu phát âm (Micro)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bao gồm câu phát âm (Micro)'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('LUYỆN TẬP 1 CÂU'), findsOneWidget);
+    expect(find.text('Chủ đề: Chào hỏi, Cấp độ: B1'), findsNothing);
+  });
+}
+
+class _OverviewTestSrsService extends SrsService {
+  _OverviewTestSrsService({required super.firestore, required super.auth})
+      : super(syncBackend: false);
+
+  @override
+  Future<SrsQueueResponse> fetchQueue({
+    int limit = 10,
+    bool includeUpcoming = false,
+    bool excludeSpeaking = false,
+  }) async {
+    final items = <SrsItem>[
+      SrsItem(
+        questionId: 'q2_B1_01',
+        unitId: 2,
+        unitTitle: 'Thời tiết',
+        cefrLevel: 'B1',
+        wrongCount: 2,
+        correctStreak: 0,
+        easeFactor: 2.1,
+        intervalDays: 1,
+        nextReviewAt: DateTime.now().add(const Duration(hours: 20)),
+        isDue: false,
+        masteryStage: 'learning',
+        question: QuestionModel(
+          id: 'q2_B1_01',
+          unitId: 2,
+          cefrLevel: 'B1',
+          type: QuestionType.arrange,
+          questionText: 'Sắp xếp thành câu đúng. Từ trọng tâm: heating.',
+          options: const ['We', 'turned', 'the', 'heating', 'on.'],
+        ),
+      ),
+      if (!excludeSpeaking)
+        SrsItem.fromJson({
+          'question_id': 'sw_v1_B1_01',
+          'unit_id': 1,
+          'unit_title': 'Chào hỏi',
+          'cefr_level': 'B1',
+          'wrong_count': 1,
+          'correct_streak': 0,
+          'ease_factor': 2.5,
+          'interval_days': 1,
+          'next_review_at':
+              DateTime.now().add(const Duration(hours: 20)).toIso8601String(),
+          'is_due': false,
+          'mastery_stage': 'learning',
+          'type': 'speaking',
+          'question_text': 'communicate',
+          'speaking': {
+            'vocab_id': 'v1_B1_01',
+            'target_text': 'communicate',
+            'pronunciation': '/kəˈmjuːnɪkeɪt/',
+            'meaning': 'giao tiếp',
+            'focus_word': 'communicate',
+            'is_sentence': false,
+          },
+        }),
+    ];
+
+    return SrsQueueResponse(
+      summary: SrsSummary(
+        totalMistakes: 2,
+        activeCount: 2,
+        dueCount: 0,
+        upcomingCount: 2,
+        masteredCount: 0,
+        nextDueAt: DateTime.now().add(const Duration(hours: 20)),
+      ),
+      items: items,
+    );
+  }
 }

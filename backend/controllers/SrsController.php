@@ -11,7 +11,8 @@ try {
     if ($action === 'queue') {
         $limit = max(1, min(30, (int) ($_GET['limit'] ?? 10)));
         $includeUpcoming = isset($_GET['include_upcoming']) && $_GET['include_upcoming'] === '1';
-        $result = SrsService::queue($db, $user['uid'], $limit, $includeUpcoming);
+        $excludeSpeaking = isset($_GET['exclude_speaking']) && $_GET['exclude_speaking'] === '1';
+        $result = SrsService::queue($db, $user['uid'], $limit, $includeUpcoming, $excludeSpeaking);
         jsonResponse($result, 200);
     } elseif ($action === 'review') {
         RateLimiter::check($db, 'srs_review:' . $user['uid'], 180, 600);

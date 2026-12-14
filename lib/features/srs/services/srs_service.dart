@@ -27,9 +27,10 @@ class SrsService {
   Future<SrsQueueResponse> fetchQueue({
     int limit = 10,
     bool includeUpcoming = false,
+    bool excludeSpeaking = false,
   }) async {
     final query =
-        'srs/queue?limit=$limit&include_upcoming=${includeUpcoming ? 1 : 0}';
+        'srs/queue?limit=$limit&include_upcoming=${includeUpcoming ? 1 : 0}${excludeSpeaking ? '&exclude_speaking=1' : ''}';
     final res = await ApiService.get(query, auth: true);
     if (res['success'] != true || res['data'] is! Map<String, dynamic>) {
       throw Exception(
@@ -107,7 +108,7 @@ class SrsService {
 
   /// Grants modest SRS practice points (`+5` per DUE first-attempt correct
   /// answer, max `50`; `0` in pure early practice to prevent leaderboard farming)
-  /// and optionally recovers `+1 heart` (capped at max 2/day when accuracy >= 60%
+  /// and optionally recovers `+1 heart` (capped at max 2/day when accuracy >= 70%
   /// and current hearts < 5) inside a Firestore Transaction.
   Future<SrsSessionReward> completeSessionReward({
     required int correctCount,
@@ -116,7 +117,7 @@ class SrsService {
     bool recoverHeart = false,
     bool isEarlyPractice = false,
   }) async {
-    final bool passed = totalCount > 0 && (correctCount / totalCount) >= 0.6;
+    final bool passed = totalCount > 0 && (correctCount / totalCount) >= 0.7;
     final int eligiblePointCount =
         isEarlyPractice ? 0 : (dueCorrectCount ?? correctCount);
     final int pointsEarned = (eligiblePointCount * 5).clamp(0, 50);

@@ -323,6 +323,15 @@ check($srsWithSpeaking['status'] === 200
     && isset($srsItemsById[$ssId]) && ($srsItemsById[$ssId]['type'] ?? '') === 'speaking'
     && ($srsItemsById[$ssId]['speaking']['is_sentence'] ?? false) === true, 'SRS queue returns both failed and quiet-room-skipped speaking challenges with metadata');
 
+$srsNoSpeaking = $apiJson('GET', '/api/srs/queue?limit=20&include_upcoming=1&exclude_speaking=1', null, $jwt);
+$hasAnySpeaking = false;
+foreach (($srsNoSpeaking['json']['items'] ?? []) as $it) {
+    if (($it['type'] ?? '') === 'speaking') {
+        $hasAnySpeaking = true;
+    }
+}
+check($srsNoSpeaking['status'] === 200 && !$hasAnySpeaking && count($srsNoSpeaking['json']['items'] ?? []) >= 1, 'SRS queue exclude_speaking=1 omits speaking items for quiet environments');
+
 $srsSpeakFail = $apiJson('POST', '/api/srs/review', ['question_id' => $swId, 'answer' => 'banana'], $jwt);
 check($srsSpeakFail['status'] === 200
     && $srsSpeakFail['json']['is_correct'] === false

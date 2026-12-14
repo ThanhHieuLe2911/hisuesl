@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/features/learn/services/quiz_service.dart';
-import 'package:hisuesl/features/srs/screens/srs_review_screen.dart';
+import 'package:hisuesl/features/srs/screens/srs_overview_screen.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
 
 class HeartShopSheet extends StatefulWidget {
@@ -109,8 +109,7 @@ class _HeartShopSheetState extends State<HeartShopSheet> {
                 final recovered = await Navigator.push<bool>(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const SrsReviewScreen(
-                      includeUpcoming: true,
+                    builder: (_) => const SrsOverviewScreen(
                       forHeartRecovery: true,
                     ),
                   ),

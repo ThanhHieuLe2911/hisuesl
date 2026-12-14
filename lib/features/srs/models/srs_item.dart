@@ -98,6 +98,27 @@ class SrsItem {
 
   bool get isSpeaking => speakingChallenge != null;
 
+  int daysUntilReview({DateTime? now}) {
+    if (isDue || nextReviewAt == null) return 0;
+    final diffHours = nextReviewAt!.difference(now ?? DateTime.now()).inHours;
+    if (diffHours <= 24) return 1;
+    return ((diffHours + 23) ~/ 24).clamp(1, 60);
+  }
+
+  String get typeLabel {
+    if (isSpeaking) return 'Phát âm';
+    switch (question.type) {
+      case QuestionType.multipleChoice:
+        return 'Trắc nghiệm';
+      case QuestionType.listening:
+        return 'Nghe hiểu';
+      case QuestionType.arrange:
+        return 'Sắp xếp câu';
+      case QuestionType.typing:
+        return 'Điền từ';
+    }
+  }
+
   const SrsItem({
     required this.questionId,
     required this.unitId,

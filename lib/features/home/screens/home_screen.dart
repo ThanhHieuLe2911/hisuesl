@@ -14,7 +14,7 @@ import 'package:hisuesl/features/home/screens/profile_screen.dart';
 import 'package:hisuesl/features/learn/models/topic_model.dart';
 import 'package:hisuesl/features/learn/services/level_progression_service.dart';
 import 'package:hisuesl/features/srs/models/srs_item.dart';
-import 'package:hisuesl/features/srs/screens/srs_review_screen.dart';
+import 'package:hisuesl/features/srs/screens/srs_overview_screen.dart';
 import 'package:hisuesl/features/srs/services/srs_service.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import '../../learn/widgets/level_topics_view.dart';
@@ -350,8 +350,7 @@ class _PathViewState extends State<PathView> {
                 Navigator.push<bool>(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => SrsReviewScreen(
-                      includeUpcoming: !hasDue,
+                    builder: (_) => SrsOverviewScreen(
                       forHeartRecovery: hearts < 5 && summary.canRecoverHeart,
                     ),
                   ),

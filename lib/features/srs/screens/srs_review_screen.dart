@@ -19,6 +19,8 @@ import '../services/srs_service.dart';
 class SrsReviewScreen extends StatefulWidget {
   final bool includeUpcoming;
   final bool forHeartRecovery;
+  final bool excludeSpeaking;
+  final int? sessionLimit;
   final SrsService? srsService;
   final SpeechRecognizerAdapter? speechRecognizer;
 
@@ -26,6 +28,8 @@ class SrsReviewScreen extends StatefulWidget {
     super.key,
     this.includeUpcoming = false,
     this.forHeartRecovery = false,
+    this.excludeSpeaking = false,
+    this.sessionLimit,
     this.srsService,
     this.speechRecognizer,
   });
@@ -50,6 +54,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
   int _correctCount = 0;
   int _dueCorrectCount = 0;
   int _reviewedCount = 0;
+  int _skippedCount = 0;
   bool _sessionHasDueItems = false;
   bool _inRemediationRound = false;
   int _remediatedFixedCount = 0;
@@ -113,8 +118,9 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     });
     try {
       final res = await _srsService.fetchQueue(
-        limit: widget.forHeartRecovery ? 5 : 10,
+        limit: widget.sessionLimit ?? (widget.forHeartRecovery ? 5 : 10),
         includeUpcoming: _includeUpcoming,
+        excludeSpeaking: widget.excludeSpeaking,
       );
       if (!mounted) return;
       setState(() {
@@ -124,6 +130,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
         _correctCount = 0;
         _dueCorrectCount = 0;
         _reviewedCount = 0;
+        _skippedCount = 0;
         _sessionHasDueItems = res.items.any((it) => it.isDue);
         _inRemediationRound = false;
         _remediatedFixedCount = 0;
@@ -179,6 +186,9 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
 
   void _skipSrsSpeakingItem() {
     if (_isChecked || _submitting) return;
+    if (!_inRemediationRound) {
+      _skippedCount++;
+    }
     _moveToNext();
   }
 
@@ -480,7 +490,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
         pointsEarned: 0,
         heartRecovered: false,
         newHearts: 0,
-        passed: totalSubmitted > 0 && (_correctCount / totalSubmitted) >= 0.6,
+        passed: totalSubmitted > 0 && (_correctCount / totalSubmitted) >= 0.7,
       );
     }
 
@@ -492,6 +502,30 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
     } catch (_) {}
 
     if (!mounted) return;
+
+    final String dialogTitle;
+    final IconData dialogIcon;
+    final Color dialogAccent;
+    if (totalSubmitted == 0) {
+      dialogTitle = 'Chưa có câu nào được trả lời';
+      dialogIcon = Icons.info_outline_rounded;
+      dialogAccent = Colors.blueGrey;
+    } else if (reward.passed) {
+      dialogTitle = 'Làm tốt lắm!';
+      dialogIcon = reward.heartRecovered
+          ? Icons.favorite_rounded
+          : Icons.emoji_events_rounded;
+      dialogAccent = reward.heartRecovered ? Colors.redAccent : Colors.green;
+    } else if (_correctCount > 0) {
+      dialogTitle = 'Cần cố gắng thêm!';
+      dialogIcon = Icons.trending_up_rounded;
+      dialogAccent = Colors.orange.shade700;
+    } else {
+      dialogTitle = 'Chưa đạt lượt ôn này';
+      dialogIcon = Icons.refresh_rounded;
+      dialogAccent = Colors.orange.shade800;
+    }
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -505,9 +539,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
-                color: reward.heartRecovered
-                    ? Colors.pinkAccent
-                    : AppColors.primary,
+                color: dialogAccent,
                 width: 3,
               ),
             ),
@@ -516,22 +548,18 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    reward.heartRecovered
-                        ? Icons.favorite_rounded
-                        : Icons.psychology_alt_rounded,
+                    dialogIcon,
                     size: 72,
-                    color: reward.heartRecovered
-                        ? Colors.redAccent
-                        : AppColors.primary,
+                    color: dialogAccent,
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Hoàn thành ôn tập!',
+                    dialogTitle,
                     textAlign: TextAlign.center,
                     style: GoogleFonts.dongle(
-                      fontSize: 38,
+                      fontSize: 36,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
+                      color: dialogAccent,
                       height: 1.0,
                     ),
                   ),
@@ -541,7 +569,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                       Expanded(
                         child: _summaryStat(
                             'Chính xác',
-                            '$_correctCount/${_reviewedCount > 0 ? _reviewedCount : _items.length}',
+                            '$_correctCount/$totalSubmitted',
                             Colors.blue),
                       ),
                       const SizedBox(width: 8),
@@ -553,6 +581,18 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                       ),
                     ],
                   ),
+                if (_skippedCount > 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Đã bỏ qua $_skippedCount câu phát âm',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.dongle(
+                      fontSize: 21,
+                      color: Colors.grey.shade600,
+                      height: 1.05,
+                    ),
+                  ),
+                ],
                 if (_remediatedFixedCount > 0) ...[
                   const SizedBox(height: 10),
                   Container(
@@ -632,7 +672,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                 ] else if (widget.forHeartRecovery && !reward.passed) ...[
                   const SizedBox(height: 12),
                   Text(
-                    'Đạt từ 60% trở lên để nhận +1 tim miễn phí nhé!',
+                    'Đạt từ 70% trở lên để nhận +1 tim miễn phí nhé!',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.dongle(
                       fontSize: 22,
@@ -913,65 +953,69 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        if (_inRemediationRound)
-                          _metaChip(
-                            'Sửa lại câu vừa nhầm',
-                            Colors.orange.shade50,
-                            Colors.orange.shade800,
-                          ),
-                        _metaChip(
-                          '${currentItem.unitTitle} • ${currentItem.cefrLevel}',
-                          Colors.indigo.shade50,
-                          Colors.indigo.shade700,
+                    if (_inRemediationRound) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.orange.shade200),
                         ),
-                        _metaChip(
-                          'Đã sai ${currentItem.wrongCount} lần',
-                          Colors.red.shade50,
-                          Colors.red.shade700,
+                        child: Row(
+                          children: [
+                            Icon(Icons.refresh_rounded,
+                                color: Colors.orange.shade800, size: 20),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Cùng sửa lại câu vừa sai (${_currentIndex + 1}/${_items.length})',
+                                style: GoogleFonts.dongle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.orange.shade900,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        _metaChip(
-                          currentItem.masteryStage == 'mastered'
-                              ? 'Đã nhớ vững'
-                              : (currentItem.masteryStage == 'reviewing'
-                                  ? 'Đang ghi nhớ'
-                                  : 'Cần nhớ kỹ'),
-                          Colors.purple.shade50,
-                          Colors.purple.shade700,
-                        ),
-                        if (!_sessionHasDueItems && !_inRemediationRound)
-                          _metaChip(
-                            'Luyện thêm • Giữ nguyên lịch',
-                            Colors.teal.shade50,
-                            Colors.teal.shade800,
+                      ),
+                      const SizedBox(height: 10),
+                    ] else ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Câu ${_currentIndex + 1} / ${_items.length}',
+                            style: GoogleFonts.dongle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey.shade700,
+                              height: 1.0,
+                            ),
                           ),
-                        if (widget.forHeartRecovery)
-                          _metaChip(
-                            'Đạt ≥60% nhận +1 tim ♥',
-                            Colors.pink.shade50,
-                            Colors.pink.shade700,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      _inRemediationRound
-                          ? 'Sửa lại câu nhầm • ${_currentIndex + 1}/${_items.length}'
-                          : (currentItem.isSpeaking
-                              ? 'Ôn phát âm • Câu ${_currentIndex + 1}/${_items.length}'
-                              : 'Câu ôn ${_currentIndex + 1}/${_items.length}'),
-                      style: GoogleFonts.dongle(
-                        fontSize: 24,
-                        color: _inRemediationRound
-                            ? Colors.orange.shade800
-                            : Colors.grey,
-                        height: 1.0,
+                          if (!_sessionHasDueItems)
+                            _metaChip(
+                              'Luyện thêm',
+                              Colors.teal.shade50,
+                              Colors.teal.shade800,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _metaChip(
+                        'Chủ đề: ${currentItem.unitTitle}, Cấp độ: ${currentItem.cefrLevel}',
+                        Colors.indigo.shade50,
+                        Colors.indigo.shade700,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 14),
                     if (currentItem.isSpeaking &&
                         currentItem.speakingChallenge != null)
                       SpeakingPracticeCard(
