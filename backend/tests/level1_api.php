@@ -449,13 +449,33 @@ $chatSse = $apiJson('POST', '/api/chat', [
 check($chatSse['status'] === 200
     && str_contains($chatSse['body'], 'data: ')
     && str_contains($chatSse['body'], '"done":true')
-    && str_contains($chatSse['body'], '"remaining_today"'), 'POST /api/chat SSE streaming emits data events, done and live quota');
+    && str_contains($chatSse['body'], '"finish_reason":"STOP"')
+    && str_contains($chatSse['body'], '"truncated":false')
+    && str_contains($chatSse['body'], '"remaining_today"'), 'POST /api/chat SSE streaming emits data events, done, finish_reason and live quota');
 
-// Verify server-side HisubotPromptService builds mode-specific guardrails
+// Verify server-side HisubotPromptService builds mode-specific guardrails and generous token budgets
 require_once __DIR__ . '/../services/HisubotPromptService.php';
+require_once __DIR__ . '/../services/GeminiProxyService.php';
 $pFree = HisubotPromptService::build($db, ['uid' => $uid, 'name' => 'Test', 'cefr_level' => 'B1'], 'free', 1, [1, 4]);
 $pRole = HisubotPromptService::build($db, ['uid' => $uid, 'name' => 'Test', 'cefr_level' => 'A1'], 'roleplay', 4);
 $pWrite = HisubotPromptService::build($db, ['uid' => $uid, 'name' => 'Test', 'cefr_level' => 'B2'], 'writing', 1);
+check(($pFree['limits']['max_output_tokens'] ?? 0) >= 2048
+    && ($pRole['limits']['max_output_tokens'] ?? 0) >= 2048
+    && ($pWrite['limits']['max_output_tokens'] ?? 0) >= 3072, 'Hisubot modeLimits grants thinking-safe max_output_tokens (>=2048/3072)');
+$sseThoughtAndCut = GeminiProxyService::parseSseLine('data: ' . json_encode([
+    'candidates' => [[
+        'content' => ['parts' => [
+            ['thought' => true, 'text' => 'internal reasoning'],
+            ['text' => 'Xin chào!'],
+        ]],
+        'finishReason' => 'MAX_TOKENS',
+    ]],
+]));
+check($sseThoughtAndCut !== null
+    && $sseThoughtAndCut['text'] === 'Xin chào!'
+    && $sseThoughtAndCut['finish_reason'] === 'MAX_TOKENS'
+    && GeminiProxyService::parseSseLine(': keepalive') === null
+    && GeminiProxyService::parseSseLine('data: [DONE]') === null, 'GeminiProxyService::parseSseLine skips thoughts, extracts text and captures finishReason');
 check(str_contains($pFree['system_prompt'], 'QUY TẮC BẮT BUỘC') && str_contains($pFree['system_prompt'], 'CHỈ hỗ trợ học tiếng Anh'), 'Server System Prompt enforces strict English-only scope guardrail');
 check(str_contains($pFree['system_prompt'], '[Phát âm]') && str_contains($pFree['system_prompt'], 'Hello'), 'Hisubot free prompt includes speaking pronunciation mistakes from MySQL');
 check(str_contains($pRole['system_prompt'], 'Mua sắm') && str_contains($pRole['system_prompt'], '---'), 'Role-play prompt injects topic scenario and English/Vietnamese separator');

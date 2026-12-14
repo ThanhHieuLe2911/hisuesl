@@ -519,7 +519,7 @@ class ApiService {
         ..body = json.encode(body);
 
       final response =
-          await client.send(request).timeout(const Duration(seconds: 30));
+          await client.send(request).timeout(const Duration(seconds: 35));
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final rawBody = await response.stream.bytesToString();
@@ -534,39 +534,75 @@ class ApiService {
       }
 
       var buffer = '';
+      var receivedDone = false;
+      var yieldedAnyText = false;
+
+      Map<String, dynamic>? parseEventLine(String rawLine) {
+        final line = rawLine.trim();
+        if (!line.startsWith('data:')) return null;
+        final payloadStr = line.substring(5).trim();
+        if (payloadStr.isEmpty || payloadStr == '[DONE]') return null;
+        try {
+          final parsed = json.decode(payloadStr);
+          return parsed is Map<String, dynamic> ? parsed : null;
+        } on FormatException {
+          return null;
+        }
+      }
+
       await for (final chunk in response.stream
           .transform(utf8.decoder)
-          .timeout(const Duration(seconds: 30))) {
+          .timeout(const Duration(seconds: 40))) {
         buffer += chunk;
         while (true) {
           final nl = buffer.indexOf('\n');
           if (nl == -1) break;
-          final line = buffer.substring(0, nl).trim();
+          final rawLine = buffer.substring(0, nl);
           buffer = buffer.substring(nl + 1);
-          if (!line.startsWith('data:')) continue;
-          final payloadStr = line.substring(5).trim();
-          if (payloadStr.isEmpty || payloadStr == '[DONE]') continue;
-          try {
-            final event = json.decode(payloadStr);
-            if (event is Map<String, dynamic>) {
-              if (event['error'] != null) {
-                throw Exception(event['error'].toString());
-              }
-              final text = event['text'];
-              if (text is String && text.isNotEmpty) {
-                yield text;
-              }
-              if (event['done'] == true) {
-                onDoneEvent?.call(event);
-                return;
-              }
-            }
-          } catch (e) {
-            if (e is Exception && !e.toString().contains('FormatException')) {
-              rethrow;
-            }
+          final event = parseEventLine(rawLine);
+          if (event == null) continue;
+          if (event['error'] != null) {
+            throw Exception(event['error'].toString());
+          }
+          final text = event['text'];
+          if (text is String && text.isNotEmpty) {
+            yieldedAnyText = true;
+            yield text;
+          }
+          if (event['done'] == true) {
+            receivedDone = true;
+            onDoneEvent?.call(event);
+            return;
           }
         }
+      }
+
+      // Flush any trailing SSE line that didn't end with a newline
+      if (buffer.trim().isNotEmpty) {
+        final event = parseEventLine(buffer);
+        if (event != null) {
+          if (event['error'] != null) {
+            throw Exception(event['error'].toString());
+          }
+          final text = event['text'];
+          if (text is String && text.isNotEmpty) {
+            yieldedAnyText = true;
+            yield text;
+          }
+          if (event['done'] == true) {
+            receivedDone = true;
+            onDoneEvent?.call(event);
+            return;
+          }
+        }
+      }
+
+      if (!receivedDone) {
+        throw Exception(
+          yieldedAnyText
+              ? 'Kết nối tới Hisubot bị ngắt trước khi hoàn tất phản hồi.'
+              : 'Không nhận được phản hồi đầy đủ từ Hisubot. Bạn vui lòng thử lại nhé.',
+        );
       }
     } on TimeoutException {
       throw Exception(

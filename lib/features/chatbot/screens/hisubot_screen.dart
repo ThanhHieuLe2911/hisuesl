@@ -296,7 +296,8 @@ class _HisubotScreenState extends State<HisubotScreen> {
 
     final isFirstUserMessage = _messages.isEmpty;
     final originalDraft = text;
-    bool userPersisted = false;
+    Future<void>? userPersistFuture;
+    bool responseTruncated = false;
 
     if (presetText == null) {
       _textController.clear();
@@ -308,21 +309,21 @@ class _HisubotScreenState extends State<HisubotScreen> {
     });
     _scrollToBottom();
 
-    Future<void> persistUserTurnOnce() async {
-      if (userPersisted) return;
-      userPersisted = true;
-      await _chatService.saveMessage(convId, text, true);
-      if (isFirstUserMessage && _activeMode.mode == HisubotMode.free) {
-        final currentTitle = _currentConversationTitle;
-        if (currentTitle.startsWith('Đoạn chat ')) {
-          final preview =
-              text.length > 32 ? '${text.substring(0, 32)}...' : text;
-          unawaited(_chatService.renameConversation(convId, preview));
+    Future<void> persistUserTurnOnce() {
+      return userPersistFuture ??= () async {
+        await _chatService.saveMessage(convId, text, true);
+        if (isFirstUserMessage && _activeMode.mode == HisubotMode.free) {
+          final currentTitle = _currentConversationTitle;
+          if (currentTitle.startsWith('Đoạn chat ')) {
+            final preview =
+                text.length > 32 ? '${text.substring(0, 32)}...' : text;
+            unawaited(_chatService.renameConversation(convId, preview));
+          }
         }
-      }
-      if (mounted) {
-        setState(() => _pendingUserMessage = null);
-      }
+        if (mounted) {
+          setState(() => _pendingUserMessage = null);
+        }
+      }();
     }
 
     final stream = ApiService.postSseStream(
@@ -338,6 +339,9 @@ class _HisubotScreenState extends State<HisubotScreen> {
       },
       auth: true,
       onDoneEvent: (event) {
+        if (event['truncated'] == true) {
+          responseTruncated = true;
+        }
         if (!mounted) return;
         final rawQuota = event['quota'];
         if (rawQuota is Map<String, dynamic>) {
@@ -349,7 +353,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
     _aiStreamSubscription = stream.listen(
       (chunk) {
         if (!mounted) return;
-        if (!userPersisted) {
+        if (userPersistFuture == null) {
           unawaited(persistUserTurnOnce());
         }
         setState(() {
@@ -360,13 +364,14 @@ class _HisubotScreenState extends State<HisubotScreen> {
       onError: (e) {
         if (!mounted) return;
         final errText = e.toString().replaceFirst('Exception: ', '');
-        final hadStreamedChunks = _streamingBotText.trim().isNotEmpty;
+        final partialText = _streamingBotText.trim();
+        final hadStreamedChunks = partialText.isNotEmpty;
         setState(() {
           _isStreaming = false;
           _streamingBotText = '';
           _pendingUserMessage = null;
         });
-        if (!hadStreamedChunks && !userPersisted) {
+        if (!hadStreamedChunks && userPersistFuture == null) {
           // Khôi phục lại đoạn chữ người học vừa gõ để không bị mất công viết lại!
           if (_textController.text.trim().isEmpty) {
             _textController.text = originalDraft;
@@ -382,9 +387,21 @@ class _HisubotScreenState extends State<HisubotScreen> {
             ),
           );
         } else {
-          final fallbackReply =
-              'Xin lỗi, kết nối bị gián đoạn giữa chừng.\n\n**Chi tiết:** $errText';
-          _chatService.saveMessage(convId, fallbackReply, false);
+          // Giữ lại toàn bộ phần chữ AI đã kịp trả lời kèm ghi chú nhẹ thay vì xóa mất
+          final savedPartial = hadStreamedChunks
+              ? '$partialText\n\n*(Kết nối tạm gián đoạn — bạn có thể nhắn "Tiếp tục" để Hisubot viết tiếp nhé!)*'
+              : 'Xin lỗi, kết nối bị gián đoạn giữa chừng.\n\n**Chi tiết:** $errText';
+          unawaited(() async {
+            await persistUserTurnOnce();
+            await _chatService.saveMessage(convId, savedPartial, false);
+          }());
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(errText),
+              backgroundColor: Colors.orange.shade800,
+              duration: const Duration(seconds: 4),
+            ),
+          );
         }
         unawaited(_fetchQuota());
         _scrollToBottom();
@@ -402,7 +419,10 @@ class _HisubotScreenState extends State<HisubotScreen> {
           });
         }
         if (finalText.isNotEmpty) {
-          await _chatService.saveMessage(convId, finalText, false);
+          final savedText = responseTruncated
+              ? '$finalText\n\n*(Nội dung khá dài nên tạm dừng tại đây — bạn nhắn "Tiếp tục" để Hisubot viết nốt nhé!)*'
+              : finalText;
+          await _chatService.saveMessage(convId, savedText, false);
         }
         _scrollToBottom();
       },

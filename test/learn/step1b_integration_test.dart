@@ -80,9 +80,17 @@ void main() {
       } else if (request.uri.path.endsWith('/api/chat')) {
         capturedChatBody = body;
         request.response.headers.set(HttpHeaders.contentTypeHeader, 'text/event-stream; charset=utf-8');
-        request.response.write('data: ${jsonEncode({'text': 'Chào bạn, '})}\n\n');
-        request.response.write('data: ${jsonEncode({'text': 'từ này nghĩa là đạt được.'})}\n\n');
-        request.response.write('data: ${jsonEncode({'done': true, 'model': 'gemini-3.6-flash'})}\n\n');
+        if (body['message'] == 'TEST_ABRUPT_EOF') {
+          // Simulate mid-stream disconnect before {"done": true}
+          request.response.write('data: ${jsonEncode({'text': 'Các câu bạn từng'})}\n\n');
+        } else if (body['message'] == 'TEST_TRUNCATED_NO_TRAILING_NL') {
+          request.response.write('data: ${jsonEncode({'text': 'Đoạn giải thích dài...'})}\n\n');
+          request.response.write('data: ${jsonEncode({'done': true, 'truncated': true, 'finish_reason': 'MAX_TOKENS'})}');
+        } else {
+          request.response.write('data: ${jsonEncode({'text': 'Chào bạn, '})}\n\n');
+          request.response.write('data: ${jsonEncode({'text': 'từ này nghĩa là đạt được.'})}\n\n');
+          request.response.write('data: ${jsonEncode({'done': true, 'model': 'gemini-3.6-flash', 'truncated': false})}\n\n');
+        }
       } else {
         request.response.statusCode = 404;
         request.response.write(jsonEncode({'error': 'not found'}));
@@ -195,6 +203,37 @@ void main() {
     expect(capturedAuthHeader, 'Bearer mock-firebase-id-token');
     expect((capturedChatBody?['history'] as List).length, 2);
     expect(chunks.join(), 'Chào bạn, từ này nghĩa là đạt được.');
+  });
+
+  test('ApiService.postSseStream detects abrupt EOF without done event instead of silently truncating', () async {
+    final received = <String>[];
+    Object? caughtError;
+    try {
+      await for (final chunk in ApiService.postSseStream('chat', {
+        'message': 'TEST_ABRUPT_EOF',
+        'stream': true,
+      })) {
+        received.add(chunk);
+      }
+    } catch (e) {
+      caughtError = e;
+    }
+    expect(received.join(), 'Các câu bạn từng');
+    expect(caughtError, isNotNull);
+    expect(caughtError.toString(), contains('ngắt'));
+  });
+
+  test('ApiService.postSseStream flushes trailing SSE event without newline and forwards truncated flag', () async {
+    Map<String, dynamic>? doneMeta;
+    final chunks = await ApiService.postSseStream(
+      'chat',
+      {'message': 'TEST_TRUNCATED_NO_TRAILING_NL', 'stream': true},
+      onDoneEvent: (ev) => doneMeta = ev,
+    ).toList();
+
+    expect(chunks.join(), 'Đoạn giải thích dài...');
+    expect(doneMeta?['truncated'], isTrue);
+    expect(doneMeta?['finish_reason'], 'MAX_TOKENS');
   });
 
   test('UserData.buildSystemPrompt includes learnedUnits context', () {
