@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
+requireSuperAdmin();
 $pageTitle = 'Quản lý Học viên';
 $currentPage = 'users';
 $breadcrumb = ['Dashboard' => adminUrl('index.php')];

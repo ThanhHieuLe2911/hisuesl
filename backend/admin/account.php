@@ -38,6 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: account.php');
             exit;
         }
+    } elseif (in_array($action, ['create_admin', 'toggle_admin'], true) && !isSuperAdmin()) {
+        requireSuperAdmin();
     } elseif ($action === 'create_admin' && isSuperAdmin() && $hasRoleCols) {
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');

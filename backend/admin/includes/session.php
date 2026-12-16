@@ -47,6 +47,13 @@ function isSuperAdmin(): bool {
     return ($_SESSION['admin_role'] ?? 'super_admin') === 'super_admin';
 }
 
+function requireSuperAdmin(): void {
+    if (!isSuperAdmin()) {
+        http_response_code(403);
+        exit('Bạn không có quyền truy cập chức năng này. Chỉ Quản trị viên cấp cao mới được phép thao tác.');
+    }
+}
+
 function csrfToken(): string {
     if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     return $_SESSION['csrf_token'];

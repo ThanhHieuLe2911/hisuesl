@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
+requireSuperAdmin();
 $uid = queryText('uid');
 if ($uid === '' || !tableExists($db, 'app_users')) {
     header('Location: index.php');

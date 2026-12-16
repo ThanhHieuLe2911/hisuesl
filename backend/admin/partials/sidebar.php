@@ -27,10 +27,12 @@
             <i class="ri-dashboard-line"></i>
             <span>Dashboard</span>
         </a>
+        <?php if (isSuperAdmin()): ?>
         <a href="<?= htmlspecialchars(adminUrl('users/index.php')) ?>" class="nav-item <?= ($currentPage ?? '') === 'users' ? 'active' : '' ?>">
             <i class="ri-group-line"></i>
             <span>Học viên</span>
         </a>
+        <?php endif; ?>
         <a href="<?= htmlspecialchars(adminUrl('topics/index.php')) ?>" class="nav-item <?= ($currentPage ?? '') === 'topics' ? 'active' : '' ?>">
             <i class="ri-book-2-line"></i>
             <span>Topics</span>
@@ -56,7 +58,7 @@
         </a>
         <a href="<?= htmlspecialchars(adminUrl('account.php')) ?>" class="nav-item <?= ($currentPage ?? '') === 'account' ? 'active' : '' ?>">
             <i class="ri-shield-user-line"></i>
-            <span>Tài khoản Admin</span>
+            <span><?= isSuperAdmin() ? 'Tài khoản Admin' : 'Đổi mật khẩu' ?></span>
         </a>
     </nav>
 

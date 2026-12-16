@@ -122,7 +122,9 @@ $pendingQ = (int) $db->query('SELECT COUNT(*) FROM questions WHERE cefr_level IS
 
 <!-- Quick Actions -->
 <div class="quick-actions" style="margin-bottom: 24px;">
+    <?php if (isSuperAdmin()): ?>
     <a href="users/index.php" class="btn btn-primary"><i class="ri-group-line"></i> Quản lý Học viên</a>
+    <?php endif; ?>
     <a href="topics/index.php" class="btn btn-primary"><i class="ri-book-2-line"></i> Quản lý Topics</a>
     <a href="vocabularies/index.php" class="btn btn-primary"><i class="ri-file-word-2-line"></i> Quản lý Vocabularies</a>
     <a href="questions/index.php" class="btn btn-primary"><i class="ri-bubble-chart-line"></i> Quản lý Questions</a>

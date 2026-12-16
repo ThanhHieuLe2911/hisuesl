@@ -502,6 +502,26 @@ check($request('/admin/account.php', ['csrf_token' => $csrf, 'action' => 'create
 check($request('/admin/logout.php')['status'] === 405, 'Admin GET logout rejected (CSRF hardened)');
 check($request('/admin/logout.php', ['csrf_token' => $csrf])['status'] === 302, 'Admin POST logout with CSRF succeeds');
 
+// 8b. RBAC enforcement: content_editor can manage content & view dashboard, but gets 403 on learners & admin account creation
+$editorLoginPage = $request('/admin/login.php');
+check($request('/admin/login.php', ['username' => 'editor_test', 'password' => 'SecretPass123', 'csrf_token' => $token($editorLoginPage)])['status'] === 302, 'Content Editor logs in successfully');
+$editorDash = $request('/admin/index.php');
+check($editorDash['status'] === 200 && !str_contains($editorDash['body'], 'users/index.php'), 'Content Editor sees dashboard without learner management links');
+check($request('/admin/topics/index.php')['status'] === 200
+    && $request('/admin/vocabularies/index.php')['status'] === 200
+    && $request('/admin/questions/index.php')['status'] === 200
+    && $request('/admin/export.php')['status'] === 200
+    && $request('/admin/import.php')['status'] === 200, 'Content Editor retains full access to topics, vocabularies, questions and CSV tools');
+$editorAccountPage = $request('/admin/account.php');
+$editorCsrf = $token($editorAccountPage);
+check($editorAccountPage['status'] === 200 && !str_contains($editorAccountPage['body'], 'name="action" value="create_admin"'), 'Content Editor sees own password form without admin management UI');
+check($request('/admin/users/index.php')['status'] === 403, 'Content Editor blocked with 403 on /admin/users/index.php');
+check($request('/admin/users/detail.php?uid=' . urlencode($uid))['status'] === 403, 'Content Editor blocked with 403 on /admin/users/detail.php');
+check($request('/admin/users/index.php', ['csrf_token' => $editorCsrf, 'uid' => $uid, 'action' => 'lock'])['status'] === 403, 'Content Editor blocked with 403 on learner lock POST');
+check($request('/admin/account.php', ['csrf_token' => $editorCsrf, 'action' => 'create_admin', 'username' => 'rogue_admin', 'password' => 'SecretPass123', 'role' => 'super_admin'])['status'] === 403, 'Content Editor blocked with 403 on forged create_admin POST');
+check($request('/admin/account.php', ['csrf_token' => $editorCsrf, 'action' => 'toggle_admin', 'target_id' => 1])['status'] === 403, 'Content Editor blocked with 403 on forged toggle_admin POST');
+check($request('/admin/logout.php', ['csrf_token' => $editorCsrf])['status'] === 302, 'Content Editor POST logout succeeds');
+
 // Clean up test content
 foreach ([$qMc, $qType, $qArr, $qDraft] as $delQ) $content->delete('questions', $delQ);
 foreach ([$vBatch1, $vBatch2] as $delV) $content->delete('vocabularies', $delV);
