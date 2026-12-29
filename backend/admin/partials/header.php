@@ -34,6 +34,79 @@ unset($_SESSION['flash_success'], $_SESSION['flash_error']);
                     <?php endif; ?>
                 </div>
                 <div class="header-right">
+<?php
+if (isSuperAdmin() && isset($db) && $db instanceof PDO):
+    $notifUnread = 0;
+    $notifRecent = [];
+    try {
+        require_once __DIR__ . '/../../services/ChatSpamGuardService.php';
+        $notifUnread = ChatSpamGuardService::unreadNotificationCount($db);
+        $notifRecent = ChatSpamGuardService::recentNotifications($db, 10);
+    } catch (Throwable $e) {
+        $notifUnread = 0;
+        $notifRecent = [];
+    }
+    $currentReqUri = (string) ($_SERVER['REQUEST_URI'] ?? adminUrl('index.php'));
+?>
+                    <div class="notif-wrapper" id="notifWrapper" data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>" data-endpoint="<?= htmlspecialchars(adminUrl('notifications.php'), ENT_QUOTES, 'UTF-8') ?>">
+                        <button type="button" class="notif-bell-btn <?= $notifUnread > 0 ? 'has-unread' : '' ?>" id="notifBellBtn" aria-label="Thông báo vi phạm AI" aria-expanded="false" title="Thông báo vi phạm AI">
+                            <i class="ri-notification-3-line"></i>
+                            <?php if ($notifUnread > 0): ?>
+                                <span class="notif-badge" id="notifBadge"><?= $notifUnread > 9 ? '9+' : $notifUnread ?></span>
+                            <?php endif; ?>
+                        </button>
+                        <div class="notif-dropdown" id="notifDropdown" hidden>
+                            <div class="notif-dropdown-header">
+                                <strong><i class="ri-alarm-warning-line"></i> Cảnh báo spam AI</strong>
+                                <?php if ($notifUnread > 0): ?>
+                                <form method="POST" action="<?= htmlspecialchars(adminUrl('notifications.php')) ?>" style="display:inline;">
+                                    <?= csrfField() ?>
+                                    <input type="hidden" name="action" value="mark_all_read">
+                                    <input type="hidden" name="back" value="<?= htmlspecialchars($currentReqUri) ?>">
+                                    <button type="submit" class="notif-mark-all-btn">Đánh dấu đã đọc</button>
+                                </form>
+                                <?php endif; ?>
+                            </div>
+                            <div class="notif-dropdown-list">
+                                <?php if (empty($notifRecent)): ?>
+                                    <div class="notif-empty">
+                                        <i class="ri-shield-check-line"></i>
+                                        <span>Chưa có cảnh báo spam nào.</span>
+                                    </div>
+                                <?php else: ?>
+                                    <?php foreach ($notifRecent as $n):
+                                        $nUnread = (int) $n['is_read'] === 0;
+                                        $nStage = (int) $n['ban_stage'];
+                                        $nDur = ChatSpamGuardService::formatDurationVi((int) $n['ban_minutes']);
+                                        $nUrl = adminUrl('users/detail.php?uid=' . urlencode((string) $n['user_uid']));
+                                    ?>
+                                    <a href="<?= htmlspecialchars($nUrl) ?>" class="notif-item <?= $nUnread ? 'unread' : '' ?>" data-notif-id="<?= (int) $n['id'] ?>" data-unread="<?= $nUnread ? '1' : '0' ?>">
+                                        <div class="notif-item-icon stage-<?= min(6, max(1, $nStage)) ?>">
+                                            <i class="ri-spam-2-line"></i>
+                                        </div>
+                                        <div class="notif-item-body">
+                                            <div class="notif-item-title">
+                                                <?= htmlspecialchars((string) $n['title']) ?>
+                                            </div>
+                                            <div class="notif-item-desc">
+                                                <?= htmlspecialchars(mb_substr((string) $n['message'], 0, 110, 'UTF-8')) ?><?= mb_strlen((string) $n['message'], 'UTF-8') > 110 ? '…' : '' ?>
+                                            </div>
+                                            <div class="notif-item-meta">
+                                                <span class="notif-stage-badge stage-<?= min(6, max(1, $nStage)) ?>">Bậc <?= $nStage ?> • <?= htmlspecialchars($nDur) ?></span>
+                                                <span><?= htmlspecialchars((string) $n['created_at']) ?></span>
+                                            </div>
+                                        </div>
+                                        <?php if ($nUnread): ?><span class="notif-dot" aria-hidden="true"></span><?php endif; ?>
+                                    </a>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </div>
+                            <div class="notif-dropdown-footer">
+                                <a href="<?= htmlspecialchars(adminUrl('notifications.php')) ?>">Xem tất cả thông báo <i class="ri-arrow-right-line"></i></a>
+                            </div>
+                        </div>
+                    </div>
+<?php endif; ?>
                     <a href="<?= htmlspecialchars(adminUrl('account.php')) ?>" class="admin-info" style="text-decoration:none;color:inherit;" title="Cài đặt tài khoản">
                         <i class="ri-user-settings-line"></i>
                         <span><?= htmlspecialchars($_SESSION['admin_username'] ?? 'Admin') ?></span>

@@ -6,6 +6,28 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Structured error returned by the server-side Hisubot chat endpoint (e.g. spam warning or ban).
+class ChatApiException implements Exception {
+  final String message;
+  final int statusCode;
+  final String? spamAction; // 'warning' | 'banned' | null
+  final String? spamCode;
+  final Map<String, dynamic>? spamGuard;
+  final Map<String, dynamic>? quota;
+
+  const ChatApiException(
+    this.message, {
+    required this.statusCode,
+    this.spamAction,
+    this.spamCode,
+    this.spamGuard,
+    this.quota,
+  });
+
+  @override
+  String toString() => message;
+}
+
 /// Kiến trúc kết nối Backend 3 tầng cho cả đa máy Local lẫn Hosting Production:
 /// - Tầng 1 (Production HTTPS): Nếu `--dart-define=API_BASE_URL` hoặc `.env` trỏ tới URL HTTPS
 ///   công khai, dùng thẳng không chạy bước dò local (0ms overhead).
@@ -524,13 +546,38 @@ class ApiService {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final rawBody = await response.stream.bytesToString();
         String message = 'Lỗi máy chủ (${response.statusCode})';
+        String? spamAction;
+        String? spamCode;
+        Map<String, dynamic>? spamGuard;
+        Map<String, dynamic>? quota;
         try {
           final parsed = json.decode(rawBody);
-          if (parsed is Map<String, dynamic> && parsed['error'] != null) {
-            message = parsed['error'].toString();
+          if (parsed is Map<String, dynamic>) {
+            if (parsed['error'] != null) {
+              message = parsed['error'].toString();
+            }
+            if (parsed['spam_action'] is String) {
+              spamAction = parsed['spam_action'] as String;
+            }
+            if (parsed['spam_code'] is String) {
+              spamCode = parsed['spam_code'] as String;
+            }
+            if (parsed['spam_guard'] is Map<String, dynamic>) {
+              spamGuard = parsed['spam_guard'] as Map<String, dynamic>;
+            }
+            if (parsed['quota'] is Map<String, dynamic>) {
+              quota = parsed['quota'] as Map<String, dynamic>;
+            }
           }
         } catch (_) {}
-        throw Exception(message);
+        throw ChatApiException(
+          message,
+          statusCode: response.statusCode,
+          spamAction: spamAction,
+          spamCode: spamCode,
+          spamGuard: spamGuard,
+          quota: quota,
+        );
       }
 
       var buffer = '';

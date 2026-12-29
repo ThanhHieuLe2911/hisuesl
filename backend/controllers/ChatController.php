@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../services/FirebaseAuthService.php';
 require_once __DIR__ . '/../services/RateLimiter.php';
+require_once __DIR__ . '/../services/ChatSpamGuardService.php';
 require_once __DIR__ . '/../services/HisubotPromptService.php';
 require_once __DIR__ . '/../services/GeminiProxyService.php';
 
@@ -17,7 +18,7 @@ try {
     $bucketHour = 'chat:hour:' . $uid;
     $bucketDay  = 'chat:day:' . $uid;
 
-    $readQuota = static function () use ($db, $bucketMin, $bucketHour, $bucketDay, $maxPerMin, $maxPerHour, $maxPerDay): array {
+    $readQuota = static function () use ($db, $uid, $bucketMin, $bucketHour, $bucketDay, $maxPerMin, $maxPerHour, $maxPerDay): array {
         $minStat  = RateLimiter::status($db, $bucketMin, $maxPerMin, 60);
         $hourStat = RateLimiter::status($db, $bucketHour, $maxPerHour, 3600);
         $dayStat  = RateLimiter::status($db, $bucketDay, $maxPerDay, 86400);
@@ -27,6 +28,7 @@ try {
             'per_day'    => $dayStat,
             'remaining_today' => $dayStat['remaining'],
             'daily_limit'     => $dayStat['limit'],
+            'spam_guard'      => ChatSpamGuardService::status($db, $uid),
             'limits' => [
                 'free_max_chars'     => HisubotPromptService::modeLimits('free')['max_message_chars'],
                 'roleplay_max_chars' => HisubotPromptService::modeLimits('roleplay')['max_message_chars'],
@@ -61,6 +63,22 @@ try {
     }
     if (mb_strlen($message) > $limits['max_message_chars']) {
         throw new InvalidArgumentException("Tin nhắn tối đa {$limits['max_message_chars']} ký tự ở chế độ này.");
+    }
+
+    // Content anti-spam pre-filter + escalating ban ladder (0 Gemini tokens burned on spam!)
+    $spamCheck = ChatSpamGuardService::inspectAndEnforce($db, $user, $message);
+    if (!$spamCheck['allowed']) {
+        if (!empty($spamCheck['retry_after'])) {
+            header('Retry-After: ' . (int) $spamCheck['retry_after']);
+        }
+        jsonResponse([
+            'error'       => $spamCheck['error'],
+            'spam_action' => $spamCheck['spam_action'],
+            'spam_code'   => $spamCheck['spam_code'],
+            'spam_guard'  => $spamCheck['status'],
+            'quota'       => $readQuota(),
+        ], (int) $spamCheck['http_code']);
+        return;
     }
 
     // Pre-check all 3 buckets before mutating so a rejected request never burns another bucket
@@ -104,8 +122,15 @@ try {
     if ($stream) {
         GeminiProxyService::stream($message, $history, $promptPack['system_prompt'], $options);
     } else {
-        $result = GeminiProxyService::generate($message, $history, $promptPack['system_prompt'], $options);
-        jsonResponse($result, 200);
+        try {
+            $result = GeminiProxyService::generate($message, $history, $promptPack['system_prompt'], $options);
+            jsonResponse($result, 200);
+        } catch (RuntimeException $geminiErr) {
+            if ($geminiErr->getCode() >= 500) {
+                ChatSpamGuardService::clearLastMessageHash($db, $uid);
+            }
+            throw $geminiErr;
+        }
     }
 } catch (InvalidArgumentException $e) {
     jsonResponse(['error' => $e->getMessage()], 400);

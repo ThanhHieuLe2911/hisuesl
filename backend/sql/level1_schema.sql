@@ -86,3 +86,34 @@ CREATE TABLE IF NOT EXISTS id_sequences (
     seq_key  VARCHAR(32) NOT NULL PRIMARY KEY,
     last_val INT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chat_spam_states (
+    user_uid             VARCHAR(128) NOT NULL PRIMARY KEY,
+    warning_count        TINYINT NOT NULL DEFAULT 0,
+    warning_window_start TIMESTAMP NULL,
+    ban_stage            TINYINT NOT NULL DEFAULT 0,
+    banned_until         TIMESTAMP NULL,
+    probation_until      TIMESTAMP NULL,
+    last_message_hash    CHAR(64) NULL,
+    last_message_at      TIMESTAMP NULL,
+    last_spam_reason     VARCHAR(255) NULL,
+    last_spam_sample     VARCHAR(255) NULL,
+    total_spam_events    INT NOT NULL DEFAULT 0,
+    updated_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_chat_spam_banned (banned_until),
+    INDEX idx_chat_spam_stage (ban_stage)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_notifications (
+    id          BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    type        VARCHAR(32) NOT NULL DEFAULT 'chat_spam',
+    user_uid    VARCHAR(128) NOT NULL,
+    title       VARCHAR(255) NOT NULL,
+    message     TEXT NOT NULL,
+    ban_stage   TINYINT NOT NULL DEFAULT 0,
+    ban_minutes INT NOT NULL DEFAULT 0,
+    is_read     TINYINT(1) NOT NULL DEFAULT 0,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_admin_notif_read_created (is_read, created_at),
+    INDEX idx_admin_notif_user (user_uid, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

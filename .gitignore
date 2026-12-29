@@ -99,6 +99,7 @@ plan/
 skills/
 .cursor/
 .stitch/
+diagrams/
 
 # Personal files
 *.pdf

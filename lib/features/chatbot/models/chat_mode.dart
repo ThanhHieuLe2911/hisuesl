@@ -286,23 +286,80 @@ class ChatModeConfig {
       Object.hash(mode, mode == HisubotMode.roleplay ? topicId : 0);
 }
 
+/// Trạng thái bảo vệ chống spam & khóa leo thang của Hisubot trả về từ máy chủ.
+class ChatSpamGuardStatus {
+  final bool isBanned;
+  final int banStage;
+  final int banMinutes;
+  final int remainingSeconds;
+  final bool inProbation;
+  final int probationRemainingSeconds;
+  final int warningCount;
+  final int warningsBeforeBan;
+  final String? lastSpamReason;
+
+  const ChatSpamGuardStatus({
+    required this.isBanned,
+    required this.banStage,
+    required this.banMinutes,
+    required this.remainingSeconds,
+    required this.inProbation,
+    required this.probationRemainingSeconds,
+    required this.warningCount,
+    required this.warningsBeforeBan,
+    this.lastSpamReason,
+  });
+
+  factory ChatSpamGuardStatus.fromJson(Map<String, dynamic> json) {
+    return ChatSpamGuardStatus(
+      isBanned: json['is_banned'] == true,
+      banStage: (json['ban_stage'] as num?)?.toInt() ?? 0,
+      banMinutes: (json['ban_minutes'] as num?)?.toInt() ?? 0,
+      remainingSeconds: (json['remaining_seconds'] as num?)?.toInt() ?? 0,
+      inProbation: json['in_probation'] == true,
+      probationRemainingSeconds:
+          (json['probation_remaining_seconds'] as num?)?.toInt() ?? 0,
+      warningCount: (json['warning_count'] as num?)?.toInt() ?? 0,
+      warningsBeforeBan: (json['warnings_before_ban'] as num?)?.toInt() ?? 2,
+      lastSpamReason: json['last_spam_reason']?.toString(),
+    );
+  }
+
+  static String formatCountdown(int totalSeconds) {
+    final s = totalSeconds < 0 ? 0 : totalSeconds;
+    final hours = s ~/ 3600;
+    final minutes = (s % 3600) ~/ 60;
+    final seconds = s % 60;
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+    if (hours > 0) {
+      final hh = hours.toString().padLeft(2, '0');
+      return '$hh:$mm:$ss';
+    }
+    return '$mm:$ss';
+  }
+}
+
 /// Thông tin hạn mức sử dụng Hisubot trả về từ máy chủ (`GET /api/chat/quota` hoặc cuối SSE).
 class ChatQuotaInfo {
   final int remainingToday;
   final int dailyLimit;
   final int remainingHour;
   final int hourLimit;
+  final ChatSpamGuardStatus? spamGuard;
 
   const ChatQuotaInfo({
     required this.remainingToday,
     required this.dailyLimit,
     required this.remainingHour,
     required this.hourLimit,
+    this.spamGuard,
   });
 
   factory ChatQuotaInfo.fromJson(Map<String, dynamic> json) {
     final perDay = (json['per_day'] as Map<String, dynamic>?) ?? const {};
     final perHour = (json['per_hour'] as Map<String, dynamic>?) ?? const {};
+    final rawSpam = json['spam_guard'];
     return ChatQuotaInfo(
       remainingToday: (json['remaining_today'] as num?)?.toInt() ??
           (perDay['remaining'] as num?)?.toInt() ??
@@ -312,6 +369,9 @@ class ChatQuotaInfo {
           60,
       remainingHour: (perHour['remaining'] as num?)?.toInt() ?? 25,
       hourLimit: (perHour['limit'] as num?)?.toInt() ?? 25,
+      spamGuard: rawSpam is Map<String, dynamic>
+          ? ChatSpamGuardStatus.fromJson(rawSpam)
+          : null,
     );
   }
 }

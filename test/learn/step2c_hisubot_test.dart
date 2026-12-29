@@ -280,5 +280,34 @@ Hello! Welcome to our shop. Are you looking for a jacket or a shirt today?
       expect(find.text('Đóng vai • Mua sắm'), findsOneWidget);
       expect(find.text('Sửa bài viết'), findsOneWidget);
     });
+
+    test('ChatSpamGuardStatus parses server payload and formats countdown', () {
+      final quota = ChatQuotaInfo.fromJson({
+        'remaining_today': 55,
+        'daily_limit': 60,
+        'per_hour': {'remaining': 20, 'limit': 25},
+        'spam_guard': {
+          'is_banned': true,
+          'ban_stage': 4,
+          'ban_minutes': 240,
+          'remaining_seconds': 3665,
+          'in_probation': false,
+          'probation_remaining_seconds': 0,
+          'warning_count': 0,
+          'warnings_before_ban': 2,
+          'last_spam_reason': 'Tin nhắn chứa ký tự lặp liên tiếp quá 4 lần.',
+        },
+      });
+
+      expect(quota.remainingToday, 55);
+      expect(quota.spamGuard, isNotNull);
+      expect(quota.spamGuard!.isBanned, isTrue);
+      expect(quota.spamGuard!.banStage, 4);
+      expect(quota.spamGuard!.banMinutes, 240);
+      expect(quota.spamGuard!.remainingSeconds, 3665);
+      expect(ChatSpamGuardStatus.formatCountdown(3665), '01:01:05');
+      expect(ChatSpamGuardStatus.formatCountdown(1199), '19:59');
+      expect(ChatSpamGuardStatus.formatCountdown(0), '00:00');
+    });
   });
 }

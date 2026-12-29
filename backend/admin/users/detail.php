@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../../services/ChatSpamGuardService.php';
 requireSuperAdmin();
 $uid = queryText('uid');
 if ($uid === '' || !tableExists($db, 'app_users')) {
@@ -45,6 +46,8 @@ if (tableExists($db, 'user_mistakes')) {
     $mistakes = $mStmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
+$spamStatus = ChatSpamGuardService::status($db, $uid);
+
 $pageTitle = 'Chi tiết Học viên';
 $currentPage = 'users';
 $breadcrumb = ['Dashboard' => adminUrl('index.php'), 'Học viên' => 'index.php'];
@@ -77,6 +80,57 @@ include __DIR__ . '/../partials/header.php';
             <h3><?= (int) $learner['day_streak'] ?> ngày</h3>
             <p>Chuỗi học liên tiếp</p>
         </div>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:24px;">
+    <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <h3><i class="ri-shield-user-line"></i> Trạng thái chống spam Trợ lý AI (Hisubot)</h3>
+        <?php if ($spamStatus['ban_stage'] > 0 || $spamStatus['warning_count'] > 0): ?>
+        <form method="POST" action="<?= htmlspecialchars(adminUrl('notifications.php')) ?>" style="display:inline;" onsubmit="return confirm('Gỡ khóa trò chuyện AI và đặt lại bậc phạt về 0 cho học viên này?');">
+            <?= csrfField() ?>
+            <input type="hidden" name="action" value="unban_chat">
+            <input type="hidden" name="uid" value="<?= htmlspecialchars($uid) ?>">
+            <input type="hidden" name="back" value="<?= htmlspecialchars(adminUrl('users/detail.php?uid=' . urlencode($uid))) ?>">
+            <button type="submit" class="btn btn-sm btn-primary">
+                <i class="ri-lock-unlock-line"></i> Gỡ khóa &amp; đặt lại trạng thái AI
+            </button>
+        </form>
+        <?php endif; ?>
+    </div>
+    <div style="padding:16px 20px;display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;">
+        <div>
+            <?php if ($spamStatus['is_banned']): ?>
+                <span class="notif-stage-badge stage-<?= min(6, max(1, (int) $spamStatus['ban_stage'])) ?>">
+                    Đang bị khóa chat AI • Bậc <?= (int) $spamStatus['ban_stage'] ?> (<?= htmlspecialchars(ChatSpamGuardService::formatDurationVi((int) $spamStatus['ban_minutes'])) ?>)
+                </span>
+                <p style="margin-top:8px;font-size:14px;">
+                    Còn lại: <strong><?= htmlspecialchars(ChatSpamGuardService::formatRemainingVi((int) $spamStatus['remaining_seconds'])) ?></strong>
+                    (gỡ lúc <code><?= htmlspecialchars((string) $spamStatus['banned_until']) ?></code>, thử thách đến <code><?= htmlspecialchars((string) $spamStatus['probation_until']) ?></code>).
+                </p>
+            <?php elseif ($spamStatus['in_probation']): ?>
+                <span class="notif-stage-badge stage-1">
+                    Đang trong thời gian thử thách • Bậc <?= (int) $spamStatus['ban_stage'] ?>
+                </span>
+                <p style="margin-top:8px;font-size:14px;">
+                    Hết thử thách sau <strong><?= htmlspecialchars(ChatSpamGuardService::formatRemainingVi((int) $spamStatus['probation_remaining_seconds'])) ?></strong>
+                    (<code><?= htmlspecialchars((string) $spamStatus['probation_until']) ?></code>). Nếu không tái phạm sẽ tự động trở về trạng thái sạch.
+                </p>
+            <?php elseif ($spamStatus['warning_count'] > 0): ?>
+                <span class="badge badge-warning">Đang bị cảnh báo spam (<?= (int) $spamStatus['warning_count'] ?>/<?= (int) $spamStatus['warnings_before_ban'] ?>)</span>
+            <?php else: ?>
+                <span class="badge badge-success">Bình thường (chưa vi phạm hoặc đã sạch thử thách)</span>
+            <?php endif; ?>
+            <?php if (!empty($spamStatus['last_spam_reason'])): ?>
+                <p class="text-muted" style="margin-top:6px;">
+                    Lý do gần nhất: <strong><?= htmlspecialchars((string) $spamStatus['last_spam_reason']) ?></strong>
+                    <?php if (!empty($spamStatus['last_spam_sample'])): ?>
+                        | Mẫu tin: <code><?= htmlspecialchars((string) $spamStatus['last_spam_sample']) ?></code>
+                    <?php endif; ?>
+                </p>
+            <?php endif; ?>
+        </div>
+        <div class="text-muted">Tổng lượt vi phạm ghi nhận: <strong><?= (int) $spamStatus['total_spam_events'] ?></strong></div>
     </div>
 </div>
 

@@ -46,6 +46,10 @@ class _HisubotScreenState extends State<HisubotScreen> {
   String? _currentConversationId;
   ChatModeConfig _activeMode = ChatModeConfig.defaultFree;
   ChatQuotaInfo? _quota;
+  ChatSpamGuardStatus? _spamGuard;
+  int _banRemainingSeconds = 0;
+  Timer? _banCountdownTimer;
+  String? _spamWarningBannerText;
 
   /// Tin nhắn đã lưu trên Firestore (không bị ghi đè khi AI đang stream).
   List<ChatMessage> _messages = [];
@@ -121,11 +125,52 @@ class _HisubotScreenState extends State<HisubotScreen> {
       final res = await ApiService.get('chat/quota', auth: true);
       if (!mounted) return;
       if (res['success'] == true && res['data'] is Map<String, dynamic>) {
+        final parsed =
+            ChatQuotaInfo.fromJson(res['data'] as Map<String, dynamic>);
         setState(() {
-          _quota = ChatQuotaInfo.fromJson(res['data'] as Map<String, dynamic>);
+          _quota = parsed;
         });
+        _applySpamGuard(parsed.spamGuard);
       }
     } catch (_) {}
+  }
+
+  void _applySpamGuard(ChatSpamGuardStatus? guard) {
+    _banCountdownTimer?.cancel();
+    _banCountdownTimer = null;
+
+    if (!mounted) return;
+    if (guard == null) return;
+
+    final int rem = guard.isBanned ? guard.remainingSeconds : 0;
+    setState(() {
+      _spamGuard = guard;
+      _banRemainingSeconds = rem;
+      if (rem > 0) {
+        _spamWarningBannerText = null;
+      }
+    });
+
+    if (rem > 0) {
+      _banCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (_banRemainingSeconds <= 1) {
+          timer.cancel();
+          _banCountdownTimer = null;
+          setState(() {
+            _banRemainingSeconds = 0;
+          });
+          unawaited(_fetchQuota());
+        } else {
+          setState(() {
+            _banRemainingSeconds -= 1;
+          });
+        }
+      });
+    }
   }
 
   Future<void> _speakEnglish(String text) async {
@@ -266,7 +311,11 @@ class _HisubotScreenState extends State<HisubotScreen> {
   Future<void> _sendMessage([String? presetText]) async {
     final text = (presetText ?? _textController.text).trim();
     final convId = _currentConversationId;
-    if (text.isEmpty || !_isInitialized || convId == null || _isStreaming) {
+    if (text.isEmpty ||
+        !_isInitialized ||
+        convId == null ||
+        _isStreaming ||
+        _banRemainingSeconds > 0) {
       return;
     }
 
@@ -345,7 +394,12 @@ class _HisubotScreenState extends State<HisubotScreen> {
         if (!mounted) return;
         final rawQuota = event['quota'];
         if (rawQuota is Map<String, dynamic>) {
-          setState(() => _quota = ChatQuotaInfo.fromJson(rawQuota));
+          final parsed = ChatQuotaInfo.fromJson(rawQuota);
+          setState(() {
+            _quota = parsed;
+            _spamWarningBannerText = null;
+          });
+          _applySpamGuard(parsed.spamGuard);
         }
       },
     );
@@ -366,24 +420,46 @@ class _HisubotScreenState extends State<HisubotScreen> {
         final errText = e.toString().replaceFirst('Exception: ', '');
         final partialText = _streamingBotText.trim();
         final hadStreamedChunks = partialText.isNotEmpty;
+        final bool isSpamBlock = e is ChatApiException &&
+            (e.spamAction == 'warning' || e.spamAction == 'banned');
+
         setState(() {
           _isStreaming = false;
           _streamingBotText = '';
           _pendingUserMessage = null;
+          if (e is ChatApiException && e.spamAction == 'warning') {
+            _spamWarningBannerText = errText;
+          }
         });
+
+        if (e is ChatApiException) {
+          if (e.quota != null) {
+            setState(() => _quota = ChatQuotaInfo.fromJson(e.quota!));
+          }
+          if (e.spamGuard != null) {
+            _applySpamGuard(ChatSpamGuardStatus.fromJson(e.spamGuard!));
+          }
+        }
+
         if (!hadStreamedChunks && userPersistFuture == null) {
-          // Khôi phục lại đoạn chữ người học vừa gõ để không bị mất công viết lại!
-          if (_textController.text.trim().isEmpty) {
+          // Chỉ khôi phục văn bản đang gõ nếu là lỗi mạng/hệ thống bình thường, không khôi phục tin spam
+          if (!isSpamBlock && _textController.text.trim().isEmpty) {
             _textController.text = originalDraft;
             _textController.selection = TextSelection.fromPosition(
               TextPosition(offset: _textController.text.length),
             );
           }
+          final Color snackColor = e is ChatApiException &&
+                  e.spamAction == 'banned'
+              ? Colors.red.shade700
+              : (e is ChatApiException && e.spamAction == 'warning'
+                  ? Colors.amber.shade900
+                  : Colors.orange.shade800);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(errText),
-              backgroundColor: Colors.orange.shade800,
-              duration: const Duration(seconds: 4),
+              backgroundColor: snackColor,
+              duration: Duration(seconds: isSpamBlock ? 5 : 4),
             ),
           );
         } else {
@@ -403,7 +479,9 @@ class _HisubotScreenState extends State<HisubotScreen> {
             ),
           );
         }
-        unawaited(_fetchQuota());
+        if (!isSpamBlock) {
+          unawaited(_fetchQuota());
+        }
         _scrollToBottom();
       },
       onDone: () async {
@@ -510,6 +588,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
 
   @override
   void dispose() {
+    _banCountdownTimer?.cancel();
     _textController.removeListener(_onInputChanged);
     _aiStreamSubscription?.cancel();
     _messagesSubscription?.cancel();
@@ -523,8 +602,11 @@ class _HisubotScreenState extends State<HisubotScreen> {
   @override
   Widget build(BuildContext context) {
     final displayMessages = _displayMessages;
-    final canSend =
-        _isInitialized && _currentConversationId != null && !_isStreaming;
+    final isChatBanned = _banRemainingSeconds > 0;
+    final canSend = _isInitialized &&
+        _currentConversationId != null &&
+        !_isStreaming &&
+        !isChatBanned;
     final accent = _activeMode.accentColor;
 
     return Scaffold(
@@ -628,7 +710,8 @@ class _HisubotScreenState extends State<HisubotScreen> {
           if (_messages.isEmpty &&
               !_isStreaming &&
               !_isLoadingHistory &&
-              _isInitialized)
+              _isInitialized &&
+              !isChatBanned)
             _buildQuickPromptsBar(),
           if (_isStreaming && _streamingBotText.isEmpty)
             Padding(
@@ -641,7 +724,13 @@ class _HisubotScreenState extends State<HisubotScreen> {
                 ),
               ),
             ),
-          _buildInputArea(canSend),
+          if (isChatBanned)
+            _buildSpamBanBanner()
+          else if (_spamWarningBannerText != null)
+            _buildSpamWarningBanner()
+          else if (_spamGuard?.inProbation == true)
+            _buildProbationNoticeBanner(),
+          _buildInputArea(canSend, isChatBanned: isChatBanned),
         ],
       ),
     );
@@ -1021,12 +1110,158 @@ class _HisubotScreenState extends State<HisubotScreen> {
     );
   }
 
-  Widget _buildInputArea(bool canSend) {
+  Widget _buildSpamBanBanner() {
+    final stage = _spamGuard?.banStage ?? 1;
+    final countdown = ChatSpamGuardStatus.formatCountdown(_banRemainingSeconds);
+    final reason = _spamGuard?.lastSpamReason;
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.red.shade200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.lock_clock_rounded, color: Colors.red.shade700, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Tạm khóa trò chuyện AI (Mức $stage)',
+                        style: GoogleFonts.dongle(
+                          fontSize: 23,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red.shade800,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade700,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        countdown,
+                        style: GoogleFonts.robotoMono(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  reason != null && reason.isNotEmpty
+                      ? '$reason Bạn vẫn có thể học Flashcard, làm bài kiểm tra và ôn câu sai bình thường.'
+                      : 'Hệ thống phát hiện hành vi spam. Bạn vẫn có thể học Flashcard và ôn câu sai trong lúc chờ mở khóa.',
+                  style: GoogleFonts.dongle(
+                    fontSize: 20,
+                    color: Colors.red.shade900,
+                    height: 1.05,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpamWarningBanner() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.amber.shade400),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded,
+              color: Colors.amber.shade900, size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _spamWarningBannerText ?? '',
+              style: GoogleFonts.dongle(
+                fontSize: 21,
+                fontWeight: FontWeight.w600,
+                color: Colors.amber.shade900,
+                height: 1.08,
+              ),
+            ),
+          ),
+          IconButton(
+            icon: Icon(Icons.close_rounded,
+                size: 18, color: Colors.amber.shade900),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            onPressed: () => setState(() => _spamWarningBannerText = null),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProbationNoticeBanner() {
+    final stage = _spamGuard?.banStage ?? 1;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.orange.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.shield_outlined, color: Colors.orange.shade800, size: 16),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Đang trong thời gian thử thách sau gỡ khóa (Mức $stage) — nếu tái phạm spam sẽ tăng mức khóa.',
+              style: GoogleFonts.dongle(
+                fontSize: 19,
+                color: Colors.orange.shade900,
+                height: 1.05,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInputArea(bool canSend, {bool isChatBanned = false}) {
     final accent = _activeMode.accentColor;
     final int currentLen = _textController.text.length;
     final int maxChars = _activeMode.maxChars;
     final bool showCounter = currentLen >= (maxChars * 0.6).round();
     final bool overLimit = currentLen > maxChars;
+    final String hint = isChatBanned
+        ? 'Đang tạm khóa trò chuyện AI (${ChatSpamGuardStatus.formatCountdown(_banRemainingSeconds)})...'
+        : _activeMode.inputHint;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
@@ -1079,7 +1314,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
                         : TextInputAction.send,
                     style: GoogleFonts.dongle(fontSize: 26, height: 1.15),
                     decoration: InputDecoration(
-                      hintText: _activeMode.inputHint,
+                      hintText: hint,
                       hintStyle: GoogleFonts.dongle(
                           fontSize: 25,
                           color: Colors.grey.shade400,
