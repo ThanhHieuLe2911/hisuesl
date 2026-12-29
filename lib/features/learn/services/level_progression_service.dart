@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hisuesl/core/models/cefr_level.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
+import 'package:hisuesl/features/learn/models/topic_model.dart';
+import 'package:hisuesl/features/learn/models/unit_progress.dart';
 
 class ChestClaimResult {
   final bool unlocked;
@@ -40,6 +42,51 @@ class LevelProgressionService {
   final FirebaseAuth _auth;
   final AuthService? _authService;
   final bool _syncBackend;
+
+  /// Strict sequential progression (1B):
+  /// - Unit 1 (index 0) is always unlocked for vocabulary learning.
+  /// - Unit k (index > 0) unlocks vocabulary ONLY after passing Unit k-1's quiz.
+  static bool isVocabularyUnlocked(
+    List<TopicModel> topics,
+    int index,
+    Map<int, UnitProgress> progress,
+  ) {
+    if (index < 0 || index >= topics.length) return false;
+    if (index == 0) return true;
+    final prevTopic = topics[index - 1];
+    return progress[prevTopic.id]?.quizPassed == true;
+  }
+
+  /// Strict sequential progression (1B):
+  /// - Unit k unlocks its Quiz ONLY when Unit k's vocabulary is sequentially
+  ///   unlocked AND the learner has finished Unit k's vocabulary deck.
+  static bool isQuizUnlocked(
+    List<TopicModel> topics,
+    int index,
+    Map<int, UnitProgress> progress,
+  ) {
+    if (!isVocabularyUnlocked(topics, index, progress)) return false;
+    final topic = topics[index];
+    return progress[topic.id]?.vocabularyCompleted == true;
+  }
+
+  /// A unit counts as completed along the sequential path only if its
+  /// prerequisites are satisfied and its own quiz has been passed.
+  static bool isUnitCompleted(
+    List<TopicModel> topics,
+    int index,
+    Map<int, UnitProgress> progress,
+  ) {
+    if (!isVocabularyUnlocked(topics, index, progress)) return false;
+    final topic = topics[index];
+    return progress[topic.id]?.quizPassed == true;
+  }
+
+  /// Returns the immediate preceding topic in the ordered path, or null for Unit 1.
+  static TopicModel? previousTopicOf(List<TopicModel> topics, int index) {
+    if (index <= 0 || index >= topics.length) return null;
+    return topics[index - 1];
+  }
 
   AuthService get _resolvedAuthService =>
       _authService ?? AuthService(auth: _auth, firestore: _firestore);

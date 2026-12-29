@@ -16,7 +16,9 @@ import 'package:hisuesl/features/home/screens/profile_screen.dart';
 import 'package:hisuesl/features/home/services/achievement_service.dart';
 import 'package:hisuesl/features/home/services/daily_quest_service.dart';
 import 'package:hisuesl/features/learn/models/topic_model.dart';
+import 'package:hisuesl/features/learn/screens/flashcard_screen.dart';
 import 'package:hisuesl/features/learn/services/level_progression_service.dart';
+import 'package:hisuesl/features/learn/services/topic_service.dart';
 import 'package:hisuesl/features/srs/models/srs_item.dart';
 import 'package:hisuesl/features/srs/screens/srs_overview_screen.dart';
 import 'package:hisuesl/features/srs/services/srs_service.dart';
@@ -134,8 +136,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   // --- CẬP NHẬT LIST MÀN HÌNH ---
-  final List<Widget> _screens = [
-    const PathView(),
+  late final List<Widget> _screens = [
+    PathView(onOpenVocabTab: () => setState(() => _selectedIndex = 1)),
     const LearnScreen(),
     const LeaderboardScreen(), // Màn hình Bảng xếp hạng
     const ProfileScreen(),
@@ -232,7 +234,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 }
 
 class PathView extends StatefulWidget {
-  const PathView({super.key});
+  final VoidCallback? onOpenVocabTab;
+
+  const PathView({super.key, this.onOpenVocabTab});
 
   @override
   State<PathView> createState() => _PathViewState();
@@ -391,9 +395,13 @@ class _PathViewState extends State<PathView> {
                           itemCount: topics.length + 1,
                           itemBuilder: (context, index) {
                             if (index == topics.length) {
-                              final completedCount = topics
-                                  .where((t) => progress[t.id]?.quizPassed == true)
-                                  .length;
+                              int completedCount = 0;
+                              for (int i = 0; i < topics.length; i++) {
+                                if (LevelProgressionService.isUnitCompleted(
+                                    topics, i, progress)) {
+                                  completedCount++;
+                                }
+                              }
                               return _buildChestNode(
                                 context,
                                 level: level,
@@ -404,13 +412,38 @@ class _PathViewState extends State<PathView> {
                             }
 
                             final topic = topics[index];
-                            bool isUnlocked =
-                                progress[topic.id]?.vocabularyCompleted == true;
-                            bool isCompleted =
-                                progress[topic.id]?.quizPassed == true;
+                            final bool isVocabUnlocked =
+                                LevelProgressionService.isVocabularyUnlocked(
+                              topics,
+                              index,
+                              progress,
+                            );
+                            final bool isQuizUnlocked =
+                                LevelProgressionService.isQuizUnlocked(
+                              topics,
+                              index,
+                              progress,
+                            );
+                            final bool isCompleted =
+                                LevelProgressionService.isUnitCompleted(
+                              topics,
+                              index,
+                              progress,
+                            );
+                            final TopicModel? prevTopic =
+                                LevelProgressionService.previousTopicOf(
+                              topics,
+                              index,
+                            );
 
                             return _buildUnitNodeEnhanced(
-                                context, topic, isUnlocked, isCompleted);
+                              context,
+                              topic: topic,
+                              isVocabUnlocked: isVocabUnlocked,
+                              isQuizUnlocked: isQuizUnlocked,
+                              isCompleted: isCompleted,
+                              prevTopic: prevTopic,
+                            );
                           },
                         ),
                       ],
@@ -526,8 +559,15 @@ class _PathViewState extends State<PathView> {
   }
 
   // --- WIDGET UNIT ĐẸP HƠN ---
-  Widget _buildUnitNodeEnhanced(BuildContext context, TopicModel topic,
-      bool isUnlocked, bool isCompleted) {
+  Widget _buildUnitNodeEnhanced(
+    BuildContext context, {
+    required TopicModel topic,
+    required bool isVocabUnlocked,
+    required bool isQuizUnlocked,
+    required bool isCompleted,
+    required TopicModel? prevTopic,
+  }) {
+    final bool isUnlocked = isQuizUnlocked;
     Color baseColor = isUnlocked ? topic.color : Colors.grey.shade400;
     Color shadowColor = isUnlocked
         ? HSLColor.fromColor(baseColor).withLightness(0.4).toColor()
@@ -539,6 +579,10 @@ class _PathViewState extends State<PathView> {
         children: [
           GestureDetector(
             onTap: () {
+              if (!isVocabUnlocked && prevTopic != null) {
+                _showPrerequisiteLockedDialog(context, prevTopic);
+                return;
+              }
               if (topic.questionCount == 0) {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                     content: Text(
@@ -554,7 +598,7 @@ class _PathViewState extends State<PathView> {
                   ),
                 ).then((_) => _loadSrsSummary());
               } else {
-                _showLockedDialog(context, topic.title);
+                _showNeedVocabDialog(context, topic);
               }
             },
             child: Stack(
@@ -630,8 +674,106 @@ class _PathViewState extends State<PathView> {
     );
   }
 
-  void _showLockedDialog(BuildContext context, String title) {
-    showDialog(
+  Future<void> _openFlashcardForTopic(
+      BuildContext context, TopicModel topic) async {
+    final level = topic.cefrLevel;
+    if (level == null) {
+      widget.onOpenVocabTab?.call();
+      return;
+    }
+    try {
+      final fullTopic =
+          await TopicService().getTopicById(topic.id, level: level);
+      if (!context.mounted) return;
+      if (fullTopic != null && fullTopic.vocabularies.isNotEmpty) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => FlashcardScreen(topic: fullTopic)),
+        );
+        return;
+      }
+    } catch (_) {}
+    if (context.mounted) {
+      widget.onOpenVocabTab?.call();
+    }
+  }
+
+  void _showNeedVocabDialog(BuildContext context, TopicModel topic) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.menu_book_rounded,
+                  size: 56, color: AppColors.primary),
+              const SizedBox(height: 12),
+              Text(
+                'Chưa mở bài kiểm tra',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.dongle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Hãy học xong từ vựng "${topic.title}" để mở khóa bài kiểm tra này.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.dongle(
+                  fontSize: 23,
+                  color: Colors.grey.shade700,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                  ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _openFlashcardForTopic(context, topic);
+                  },
+                  child: Text(
+                    'HỌC TỪ VỰNG NGAY',
+                    style: GoogleFonts.dongle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(
+                  'Đóng',
+                  style: GoogleFonts.dongle(
+                    fontSize: 22,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showPrerequisiteLockedDialog(
+      BuildContext context, TopicModel prevTopic) {
+    showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -641,24 +783,47 @@ class _PathViewState extends State<PathView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.lock_outline_rounded,
-                  size: 60, color: Colors.grey),
-              const SizedBox(height: 16),
-              Text("Bài học bị khóa!",
-                  style: GoogleFonts.dongle(
-                      fontSize: 32, fontWeight: FontWeight.bold)),
-              Text("Hãy hoàn thành từ vựng bài '$title' trước nhé.",
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.dongle(fontSize: 24, color: Colors.grey)),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
+                  size: 56, color: Colors.grey),
+              const SizedBox(height: 12),
+              Text(
+                'Chủ đề đang khóa',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.dongle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Hoàn thành bài kiểm tra Unit ${prevTopic.id} - ${prevTopic.title} trước để mở khóa chủ đề này.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.dongle(
+                  fontSize: 23,
+                  color: Colors.grey.shade700,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    shape: const StadiumBorder()),
-                onPressed: () => Navigator.pop(ctx),
-                child: Text("ĐÃ HIỂU",
-                    style:
-                        GoogleFonts.dongle(fontSize: 24, color: Colors.white)),
-              )
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(
+                    'ĐÃ HIỂU',
+                    style: GoogleFonts.dongle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),

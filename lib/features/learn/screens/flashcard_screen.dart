@@ -94,7 +94,7 @@ class _FlashcardScreenState extends State<FlashcardScreen> {
                             fontSize: 45,
                             fontWeight: FontWeight.bold,
                             height: 1.0)),
-                    Text("Bạn đã học hết từ vựng của bài này.",
+                    Text("Bạn đã học hết từ vựng bài này. Bài kiểm tra đã được mở khóa!",
                         textAlign: TextAlign.center,
                         style: GoogleFonts.dongle(
                             fontSize: 26, color: Colors.grey)),
