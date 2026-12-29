@@ -6,7 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle ?? 'HisuESL Admin') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
-    <link rel="stylesheet" href="<?= htmlspecialchars(adminUrl('assets/style.css')) ?>">
+    <?php $cssVer = @filemtime(__DIR__ . '/../assets/style.css') ?: '20261229'; ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars(adminUrl('assets/style.css') . '?v=' . $cssVer) ?>">
 </head>
 <body>
     <div class="admin-layout">
