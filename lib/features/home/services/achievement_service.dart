@@ -42,7 +42,7 @@ class AchievementService {
     Achievement(
       id: 'streak_3',
       title: 'Khởi Động',
-      description: 'Đạt chuỗi 3 ngày liên tiếp',
+      description: 'Đăng nhập 3 ngày liên tiếp',
       icon: Icons.local_fire_department,
       color: Colors.orange,
       targetValue: 3,
@@ -51,7 +51,7 @@ class AchievementService {
     Achievement(
       id: 'streak_7',
       title: 'Kiên Trì',
-      description: 'Đạt chuỗi 7 ngày liên tiếp',
+      description: 'Đăng nhập 7 ngày liên tiếp',
       icon: Icons.whatshot,
       color: Colors.red,
       targetValue: 7,
@@ -87,7 +87,7 @@ class AchievementService {
     Achievement(
       id: 'streak_30',
       title: 'Huyền Thoại',
-      description: 'Chuỗi 30 ngày bất bại',
+      description: 'Đăng nhập 30 ngày liên tiếp',
       icon: Icons.auto_awesome,
       color: Colors.purple,
       targetValue: 30,
@@ -104,7 +104,7 @@ class AchievementService {
 
   int currentValueFor(
     String id, {
-    required int streak,
+    required int loginStreak,
     required int totalPoints,
     required int learnedCount,
   }) {
@@ -112,7 +112,7 @@ class AchievementService {
       case 'streak_3':
       case 'streak_7':
       case 'streak_30':
-        return streak;
+        return loginStreak;
       case 'points_1000':
       case 'rank_pro':
         return totalPoints;
@@ -125,20 +125,29 @@ class AchievementService {
 
   bool isMet(
     Achievement ach, {
-    required int streak,
+    required int loginStreak,
     required int totalPoints,
     required int learnedCount,
   }) {
     return currentValueFor(
           ach.id,
-          streak: streak,
+          loginStreak: loginStreak,
           totalPoints: totalPoints,
           learnedCount: learnedCount,
         ) >=
         ach.targetValue;
   }
 
-  int _effectiveStreakOf(Map<String, dynamic> userData, {DateTime? now}) {
+  int _effectiveLoginStreakOf(Map<String, dynamic> userData, {DateTime? now}) {
+    final rawLoginStreak = (userData['loginStreak'] as num?)?.toInt() ?? 0;
+    return StreakService.evaluateLoginStreak(
+      rawLoginStreak: rawLoginStreak,
+      lastLoginDate: StreakService.parseTimestamp(userData['lastLoginDate']),
+      now: now,
+    ).effectiveStreak;
+  }
+
+  int _effectiveLearningStreakOf(Map<String, dynamic> userData, {DateTime? now}) {
     final rawStreak = (userData['dayStreak'] as num?)?.toInt() ?? 0;
     return StreakService.evaluate(
       rawStreak: rawStreak,
@@ -152,7 +161,7 @@ class AchievementService {
     final claimed = ((userData['achievements'] as List?) ?? const [])
         .map((e) => e.toString())
         .toSet();
-    final streak = _effectiveStreakOf(userData, now: now);
+    final loginStreak = _effectiveLoginStreakOf(userData, now: now);
     final totalPoints = (userData['totalPoints'] as num?)?.toInt() ?? 0;
     final learnedCount = ((userData['learnedUnits'] as List?) ?? const []).length;
 
@@ -161,7 +170,7 @@ class AchievementService {
       if (!claimed.contains(ach.id) &&
           isMet(
             ach,
-            streak: streak,
+            loginStreak: loginStreak,
             totalPoints: totalPoints,
             learnedCount: learnedCount,
           )) {
@@ -214,14 +223,15 @@ class AchievementService {
         return;
       }
 
-      final streak = _effectiveStreakOf(fresh, now: now);
+      final loginStreak = _effectiveLoginStreakOf(fresh, now: now);
+      final learningStreak = _effectiveLearningStreakOf(fresh, now: now);
       final totalPoints = (fresh['totalPoints'] as num?)?.toInt() ?? 0;
       final learnedCount =
           ((fresh['learnedUnits'] as List?) ?? const []).length;
 
       if (!isMet(
         ach,
-        streak: streak,
+        loginStreak: loginStreak,
         totalPoints: totalPoints,
         learnedCount: learnedCount,
       )) {
@@ -241,7 +251,7 @@ class AchievementService {
           'uid': user.uid,
           'name': name.trim().isEmpty ? 'Người học HisuESL' : name.trim(),
           'totalPoints': totalPoints + ach.rewardPoints,
-          'dayStreak': streak,
+          'dayStreak': learningStreak,
           'updatedAt': FieldValue.serverTimestamp(),
         },
         SetOptions(merge: true),

@@ -359,7 +359,7 @@ void main() {
   });
 
   group('AchievementService transactional tap-to-claim', () {
-    test('claims eligible achievements once with exact rewards and effective streak',
+    test('claims eligible achievements once with exact rewards and separate loginStreak',
         () async {
       final db = FakeFirebaseFirestore();
       final auth = MockFirebaseAuth(mockUser: MockUser(uid: 'u4'), signedIn: true);
@@ -367,8 +367,9 @@ void main() {
       final initialData = {
         'uid': 'u4',
         'name': 'Achiever',
-        'dayStreak': 3,
-        'lastLearnDate': now,
+        'dayStreak': 0,
+        'loginStreak': 3,
+        'lastLoginDate': now,
         'points': 1000,
         'totalPoints': 1000,
         'learnedUnits': [1, 2, 3, 4, 5],
@@ -424,7 +425,7 @@ void main() {
       expect(unmet.alreadyClaimed, isFalse);
     });
 
-    test('expired streak cannot unlock streak achievements', () async {
+    test('expired loginStreak cannot unlock login-streak achievements', () async {
       final db = FakeFirebaseFirestore();
       final auth = MockFirebaseAuth(mockUser: MockUser(uid: 'u5'), signedIn: true);
       final oldDate = DateTime(2026, 12, 10, 12, 0);
@@ -433,7 +434,9 @@ void main() {
         'uid': 'u5',
         'name': 'Expired',
         'dayStreak': 7,
-        'lastLearnDate': oldDate,
+        'lastLearnDate': now,
+        'loginStreak': 7,
+        'lastLoginDate': oldDate,
         'points': 0,
         'totalPoints': 0,
         'learnedUnits': <int>[],

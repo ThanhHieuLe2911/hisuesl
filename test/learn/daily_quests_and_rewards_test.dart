@@ -252,8 +252,9 @@ void main() {
           'level': 'A1',
           'points': 200,
           'totalPoints': 200,
-          'dayStreak': 1,
-          'lastLearnDate': now,
+          'dayStreak': 0,
+          'loginStreak': 1,
+          'lastLoginDate': now,
           'learnedUnits': <int>[],
           'achievements': <String>[],
         });
@@ -283,6 +284,9 @@ void main() {
 
         expect(find.text('Nhiệm vụ hằng ngày'), findsOneWidget);
         expect(find.text('Thành tựu'), findsOneWidget);
+        // Learning streak stays 0 while login-streak achievement shows 1/3!
+        expect(find.text('0 🔥'), findsOneWidget);
+        expect(find.text('1/3'), findsOneWidget);
         expect(find.text('Điểm danh hằng ngày'), findsOneWidget);
         expect(find.text('+100'), findsOneWidget);
         expect(find.text('Đã nhận'), findsNothing);

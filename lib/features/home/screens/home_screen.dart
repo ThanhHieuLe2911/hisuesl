@@ -113,11 +113,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_checkingStreak) return;
     _checkingStreak = true;
     try {
+      // 1. Update separate daily login streak (for login-streak achievements)
+      await _streakService.recordDailyLogin();
+
+      // 2. Check & reset expired learning streak (Duolingo model: requires learning activity)
       final res = await _streakService.checkAndResetExpiredStreak();
       if (res.wasReset && res.previousStreak > 0 && mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            showStreakBrokenDialog(context, previousStreak: res.previousStreak);
+            showStreakBrokenDialog(
+              context,
+              previousStreak: res.previousStreak,
+            );
           }
         });
       }

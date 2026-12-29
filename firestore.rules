@@ -20,6 +20,8 @@ rules_version = '2';
 //   - totalPoints: int (optional, range 0..100000000)
 //   - dayStreak: int (optional, range 0..100000)
 //   - lastLearnDate: timestamp | null (optional)
+//   - loginStreak: int (optional, range 0..100000)
+//   - lastLoginDate: timestamp | null (optional)
 //   - learnedUnits: list (optional, max 500 entries)
 //   - achievements: list (optional, max 100 entries)
 //   - claimedLevelChests: list (optional, max 50 entries)
@@ -274,6 +276,8 @@ service cloud.firestore {
                'totalPoints',
                'dayStreak',
                'lastLearnDate',
+               'loginStreak',
+               'lastLoginDate',
                'learnedUnits',
                'achievements',
                'claimedLevelChests',
@@ -292,6 +296,8 @@ service cloud.firestore {
              (!('totalPoints' in data) || (data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 100000000)) &&
              (!('dayStreak' in data) || (data.dayStreak is int && data.dayStreak >= 0 && data.dayStreak <= 100000)) &&
              (!('lastLearnDate' in data) || data.lastLearnDate == null || data.lastLearnDate is timestamp) &&
+             (!('loginStreak' in data) || (data.loginStreak is int && data.loginStreak >= 0 && data.loginStreak <= 100000)) &&
+             (!('lastLoginDate' in data) || data.lastLoginDate == null || data.lastLoginDate is timestamp) &&
              (!('learnedUnits' in data) || isValidList(data.learnedUnits, 500)) &&
              (!('achievements' in data) || isValidList(data.achievements, 100)) &&
              (!('claimedLevelChests' in data) || isValidList(data.claimedLevelChests, 50)) &&

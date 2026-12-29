@@ -51,6 +51,27 @@ class StreakUpdateResult {
   });
 }
 
+class DailyLoginStreakResult {
+  final int newStreak;
+  final bool wasBroken;
+  final int previousBrokenStreak;
+  final bool incrementedToday;
+
+  const DailyLoginStreakResult({
+    required this.newStreak,
+    required this.wasBroken,
+    required this.previousBrokenStreak,
+    required this.incrementedToday,
+  });
+
+  static const none = DailyLoginStreakResult(
+    newStreak: 0,
+    wasBroken: false,
+    previousBrokenStreak: 0,
+    incrementedToday: false,
+  );
+}
+
 /// Centralized Duolingo-style Calendar-Day Streak engine (00:00 – 23:59 local).
 ///
 /// Rules:
@@ -173,6 +194,20 @@ class StreakService {
     }
     // Missed >= 1 full calendar day: start fresh from day 1
     return (nextStreak: 1, incremented: true, restartedFromZero: true);
+  }
+
+  /// Evaluates current display & expiration status for daily login streak
+  /// (`loginStreak` + `lastLoginDate`, used for login-streak achievements).
+  static StreakSnapshot evaluateLoginStreak({
+    required int rawLoginStreak,
+    required DateTime? lastLoginDate,
+    DateTime? now,
+  }) {
+    return evaluate(
+      rawStreak: rawLoginStreak,
+      lastLearnDate: lastLoginDate,
+      now: now,
+    );
   }
 
   /// Parses Firestore `Timestamp` or `DateTime` safely to local [DateTime].
@@ -315,6 +350,72 @@ class StreakService {
             .syncCurrentUserToBackend()
             .catchError((_) => false),
       );
+    }
+
+    return result;
+  }
+
+  /// Called on app open / login / resume to update the SEPARATE daily login
+  /// streak (`loginStreak` + `lastLoginDate`) used for login-streak
+  /// achievements (Khởi Động 3 ngày, Kiên Trì 7 ngày, Huyền Thoại 30 ngày).
+  ///
+  /// IMPORTANT: Never modifies learning `dayStreak`, `lastLearnDate`, or
+  /// `leaderboard/{uid}` — learning streak requires completing an actual
+  /// learning activity (Flashcard, Quiz, or SRS review).
+  Future<DailyLoginStreakResult> recordDailyLogin({DateTime? now}) async {
+    final user = _auth.currentUser;
+    if (user == null) return DailyLoginStreakResult.none;
+
+    final userRef = _firestore.collection('users').doc(user.uid);
+    final current = now ?? DateTime.now();
+
+    DailyLoginStreakResult result = DailyLoginStreakResult.none;
+
+    try {
+      await _firestore.runTransaction((tx) async {
+        final snap = await tx.get(userRef);
+        if (!snap.exists) return;
+        final data = snap.data() ?? const <String, dynamic>{};
+
+        final int rawLoginStreak = (data['loginStreak'] as num?)?.toInt() ?? 0;
+        final DateTime? lastLogin = parseTimestamp(data['lastLoginDate']);
+        final evaluated = evaluateLoginStreak(
+          rawLoginStreak: rawLoginStreak,
+          lastLoginDate: lastLogin,
+          now: current,
+        );
+
+        // Already recorded login today -> keep loginStreak unchanged
+        if (evaluated.learnedToday && rawLoginStreak > 0) {
+          result = DailyLoginStreakResult(
+            newStreak: rawLoginStreak,
+            wasBroken: false,
+            previousBrokenStreak: 0,
+            incrementedToday: false,
+          );
+          return;
+        }
+
+        final next = computeNextStreak(
+          currentStreak: rawLoginStreak,
+          lastLearnDate: lastLogin,
+          now: current,
+        );
+
+        tx.update(userRef, {
+          'loginStreak': next.nextStreak,
+          'lastLoginDate': current,
+        });
+
+        result = DailyLoginStreakResult(
+          newStreak: next.nextStreak,
+          wasBroken: evaluated.isBroken,
+          previousBrokenStreak: evaluated.lostStreak,
+          incrementedToday: next.incremented,
+        );
+      });
+    } catch (_) {
+      return DailyLoginStreakResult.none;
     }
 
     return result;

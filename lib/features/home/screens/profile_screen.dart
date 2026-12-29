@@ -861,6 +861,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           rawStreak: rawStreak,
           lastLearnDate: StreakService.parseTimestamp(data['lastLearnDate']),
         ).effectiveStreak;
+        final int rawLoginStreak = (data['loginStreak'] as num?)?.toInt() ?? 0;
+        final int loginStreak = StreakService.evaluateLoginStreak(
+          rawLoginStreak: rawLoginStreak,
+          lastLoginDate: StreakService.parseTimestamp(data['lastLoginDate']),
+        ).effectiveStreak;
         final List<dynamic> learnedList = (data['learnedUnits'] as List?) ?? [];
         final int learnedCount = learnedList.length;
         final Set<String> claimedAchievements =
@@ -1056,47 +1061,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             final daily = questSnap.data ??
                                 DailyQuestProgressSnapshot(
                                     dateKey: _dailyQuestDateKey);
-                            final doneCount = DailyQuestService.allDailyQuests
-                                .where((q) =>
-                                    DailyQuestService.isCompleted(q, daily))
-                                .length;
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Nhiệm vụ hằng ngày',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.dongle(
-                                          fontSize: 32,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black87,
-                                          height: 1.0,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: Colors.blue.shade50,
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        '$doneCount/${DailyQuestService.allDailyQuests.length} hoàn thành',
-                                        style: GoogleFonts.dongle(
-                                          fontSize: 19,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.primary,
-                                          height: 1.0,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                Text(
+                                  'Nhiệm vụ hằng ngày',
+                                  style: GoogleFonts.dongle(
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black87,
+                                    height: 1.0,
+                                  ),
                                 ),
                                 const SizedBox(height: 10),
                                 ListView.separated(
@@ -1166,7 +1141,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             final currentVal = _achievementService
                                 .currentValueFor(
                               item.id,
-                              streak: streak,
+                              loginStreak: loginStreak,
                               totalPoints: totalPoints,
                               learnedCount: learnedCount,
                             );
@@ -1175,7 +1150,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             final isCompleted = isClaimed ||
                                 _achievementService.isMet(
                                   item,
-                                  streak: streak,
+                                  loginStreak: loginStreak,
                                   totalPoints: totalPoints,
                                   learnedCount: learnedCount,
                                 );

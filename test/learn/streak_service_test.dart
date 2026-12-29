@@ -166,6 +166,65 @@ void main() {
         6,
       );
     });
+
+    test('recordDailyLogin tracks loginStreak independently without modifying learning dayStreak',
+        () async {
+      final db = FakeFirebaseFirestore();
+      final auth =
+          MockFirebaseAuth(mockUser: MockUser(uid: 'u_login'), signedIn: true);
+
+      await db.collection('users').doc('u_login').set({
+        'uid': 'u_login',
+        'name': 'Login Streak',
+        'dayStreak': 0,
+        'totalPoints': 100,
+        'points': 100,
+      });
+
+      final service =
+          StreakService(firestore: db, auth: auth, syncBackend: false);
+
+      // Day 1 morning: loginStreak 0 -> 1, learning dayStreak stays 0!
+      final day1Morning = DateTime(2026, 12, 27, 9, 0);
+      final r1 = await service.recordDailyLogin(now: day1Morning);
+      expect(r1.newStreak, 1);
+      expect(r1.incrementedToday, isTrue);
+      expect(r1.wasBroken, isFalse);
+
+      final docDay1 = (await db.collection('users').doc('u_login').get()).data()!;
+      expect(docDay1['loginStreak'], 1);
+      expect(docDay1['dayStreak'], 0);
+
+      // Day 1 night: stays 1 (no double increment)
+      final day1Night = DateTime(2026, 12, 27, 23, 30);
+      final r1Again = await service.recordDailyLogin(now: day1Night);
+      expect(r1Again.newStreak, 1);
+      expect(r1Again.incrementedToday, isFalse);
+
+      // Day 2: 1 -> 2
+      final day2 = DateTime(2026, 12, 28, 8, 15);
+      final r2 = await service.recordDailyLogin(now: day2);
+      expect(r2.newStreak, 2);
+      expect(r2.incrementedToday, isTrue);
+      expect(r2.wasBroken, isFalse);
+
+      // Day 3: 2 -> 3
+      final day3 = DateTime(2026, 12, 29, 7, 0);
+      final r3 = await service.recordDailyLogin(now: day3);
+      expect(r3.newStreak, 3);
+      expect(r3.incrementedToday, isTrue);
+      expect(r3.wasBroken, isFalse);
+
+      // Skip Dec 30 completely, return on Dec 31 -> broken loginStreak 3, restarts at day 1
+      final day5 = DateTime(2026, 12, 31, 0, 5);
+      final rBroken = await service.recordDailyLogin(now: day5);
+      expect(rBroken.wasBroken, isTrue);
+      expect(rBroken.previousBrokenStreak, 3);
+      expect(rBroken.newStreak, 1);
+      final docAfter = (await db.collection('users').doc('u_login').get()).data()!;
+      expect(docAfter['loginStreak'], 1);
+      expect(docAfter['dayStreak'], 0);
+    });
   });
 
   group('Streak Dialogs Widget Tests (360px)', () {

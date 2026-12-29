@@ -50,7 +50,7 @@ Future<void> showStreakBrokenDialog(
               ),
               const SizedBox(height: 8),
               Text(
-                'Bạn bỏ lỡ hôm qua nên chuỗi về 0. Học 1 bài hôm nay để bắt đầu lại nhé!',
+                'Bạn bỏ lỡ hôm qua nên chuỗi học về 0. Hoàn thành 1 bài hôm nay để bắt đầu lại nhé!',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dongle(
                   fontSize: 22,
@@ -114,7 +114,7 @@ Future<void> showStreakStatusDialog(
       badgeFg = Colors.green.shade800;
       badgeText = 'Đã giữ chuỗi hôm nay';
       description =
-          'Bạn đã học hôm nay. Quay lại ngày mai để nối chuỗi lên ${snapshot.effectiveStreak + 1} ngày.';
+          'Bạn đã học hôm nay. Hoàn thành 1 bài vào ngày mai để lên ${snapshot.effectiveStreak + 1} ngày.';
     case StreakVisualState.pendingToday:
       accent = Colors.orange.shade700;
       badgeBg = Colors.orange.shade50;
@@ -201,7 +201,7 @@ Future<void> showStreakStatusDialog(
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'Bỏ lỡ trọn 1 ngày, chuỗi sẽ quay về 0.',
+                  'Bỏ lỡ trọn 1 ngày không học, chuỗi sẽ quay về 0.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.dongle(
                     fontSize: 20,
