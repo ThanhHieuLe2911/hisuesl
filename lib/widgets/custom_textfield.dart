@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants/app_colors.dart';
 
@@ -7,6 +8,9 @@ class CustomTextField extends StatefulWidget {
   final TextEditingController controller;
   final bool obscureText;
   final IconData icon;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
+  final TextInputAction? textInputAction;
 
   const CustomTextField({
     super.key,
@@ -14,6 +18,9 @@ class CustomTextField extends StatefulWidget {
     required this.controller,
     required this.icon,
     this.obscureText = false,
+    this.keyboardType,
+    this.inputFormatters,
+    this.textInputAction,
   });
 
   @override
@@ -23,19 +30,26 @@ class CustomTextField extends StatefulWidget {
 class _CustomTextFieldState extends State<CustomTextField> {
   final FocusNode _focusNode = FocusNode();
   bool _isFocused = false;
+  late bool _isObscured = widget.obscureText;
 
   @override
   void initState() {
     super.initState();
-    _focusNode.addListener(() {
-      setState(() {
-        _isFocused = _focusNode.hasFocus;
-      });
+    _focusNode.addListener(_handleStateChange);
+    widget.controller.addListener(_handleStateChange);
+  }
+
+  void _handleStateChange() {
+    if (!mounted) return;
+    setState(() {
+      _isFocused = _focusNode.hasFocus;
     });
   }
 
   @override
   void dispose() {
+    _focusNode.removeListener(_handleStateChange);
+    widget.controller.removeListener(_handleStateChange);
     _focusNode.dispose();
     super.dispose();
   }
@@ -62,7 +76,9 @@ class _CustomTextFieldState extends State<CustomTextField> {
             ),
             boxShadow: [
               BoxShadow(
-                color: _isFocused ? AppColors.primaryShadow.withOpacity(0.5) : Colors.grey.shade200,
+                color: _isFocused
+                    ? AppColors.primaryShadow.withValues(alpha: 0.5)
+                    : Colors.grey.shade200,
                 offset: const Offset(0, 4), // Bóng đổ 3D
                 blurRadius: 0,
               )
@@ -75,16 +91,23 @@ class _CustomTextFieldState extends State<CustomTextField> {
           child: TextField(
             controller: widget.controller,
             focusNode: _focusNode,
-            obscureText: widget.obscureText,
+            obscureText: _isObscured,
+            keyboardType: widget.keyboardType,
+            inputFormatters: widget.inputFormatters,
+            textInputAction: widget.textInputAction,
             style: GoogleFonts.dongle(
-                fontSize: 28,
-                color: AppColors.textMain,
-                height: 1.5 // Căn chỉnh dòng cho khớp
+              fontSize: 28,
+              color: AppColors.textMain,
+              height: 1.5, // Căn chỉnh dòng cho khớp
             ),
             decoration: InputDecoration(
               border: InputBorder.none,
               // Tắt hint mặc định để dùng cái Label tự chế của ta
-              contentPadding: const EdgeInsets.only(top: 8, left: 40), // Cách lề trái để né icon
+              contentPadding: EdgeInsets.only(
+                top: 8,
+                left: 40,
+                right: widget.obscureText ? 40 : 0,
+              ),
             ),
           ),
         ),
@@ -99,6 +122,24 @@ class _CustomTextFieldState extends State<CustomTextField> {
             size: 28,
           ),
         ),
+
+        // 3B. NÚT ẨN / HIỆN MẬT KHẨU (chỉ hiện với trường mật khẩu)
+        if (widget.obscureText)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IconButton(
+              icon: Icon(
+                _isObscured
+                    ? Icons.visibility_off_rounded
+                    : Icons.visibility_rounded,
+                color: _isFocused ? AppColors.primary : Colors.grey.shade400,
+                size: 22,
+              ),
+              onPressed: () => setState(() => _isObscured = !_isObscured),
+              tooltip: _isObscured ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+            ),
+          ),
 
         // 4. ANIMATED LABEL (Nhãn biết bay)
         AnimatedPositioned(

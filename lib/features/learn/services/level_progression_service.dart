@@ -45,16 +45,20 @@ class LevelProgressionService {
 
   /// Strict sequential progression (1B):
   /// - Unit 1 (index 0) is always unlocked for vocabulary learning.
-  /// - Unit k (index > 0) unlocks vocabulary ONLY after passing Unit k-1's quiz.
+  /// - Unit k (index > 0) unlocks vocabulary ONLY after ALL preceding units
+  ///   (0..index-1) have passed their quizzes (prevents legacy skipped gaps).
   static bool isVocabularyUnlocked(
     List<TopicModel> topics,
     int index,
     Map<int, UnitProgress> progress,
   ) {
     if (index < 0 || index >= topics.length) return false;
-    if (index == 0) return true;
-    final prevTopic = topics[index - 1];
-    return progress[prevTopic.id]?.quizPassed == true;
+    for (int i = 0; i < index; i++) {
+      if (progress[topics[i].id]?.quizPassed != true) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Strict sequential progression (1B):

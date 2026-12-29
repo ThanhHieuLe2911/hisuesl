@@ -49,6 +49,7 @@ final class OtpService {
         $this->db->prepare('INSERT INTO otp_codes (email, code_hash, attempts, expires_at)
             VALUES (?, ?, 0, DATE_ADD(NOW(), INTERVAL ? SECOND))')
             ->execute([$email, $hash, self::TTL_SECONDS]);
+        $otpId = (int) $this->db->lastInsertId();
 
         $html = <<<HTML
 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
@@ -59,7 +60,14 @@ final class OtpService {
 </div>
 HTML;
 
-        SmtpMailer::sendHtml($email, 'Mã xác thực tài khoản HisuESL', $html);
+        try {
+            SmtpMailer::sendHtml($email, 'Mã xác thực tài khoản HisuESL', $html);
+        } catch (Throwable $e) {
+            if ($otpId > 0) {
+                $this->db->prepare('DELETE FROM otp_codes WHERE id = ?')->execute([$otpId]);
+            }
+            throw $e;
+        }
 
         return [
             'success' => true,

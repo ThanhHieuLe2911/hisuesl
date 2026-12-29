@@ -112,9 +112,16 @@ class AuthService {
 
   /// Đăng ký tài khoản Firebase + khởi tạo hồ sơ Firestore + public Leaderboard + đồng bộ MySQL
   Future<User?> register(String email, String password, String name) async {
+    final result = await registerDetailed(email, password, name);
+    return result.user;
+  }
+
+  /// Đăng ký tài khoản kèm thông báo lỗi tiếng Việt rõ ràng
+  Future<({User? user, String? error})> registerDetailed(
+      String email, String password, String name) async {
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
-        email: email,
+        email: email.trim(),
         password: password,
       );
 
@@ -122,8 +129,8 @@ class AuthService {
       if (user != null) {
         await _firestore.collection('users').doc(user.uid).set({
           'uid': user.uid,
-          'email': email,
-          'name': name,
+          'email': email.trim(),
+          'name': name.trim(),
           'createdAt': DateTime.now(),
           'level': 'Chưa chọn',
           'hearts': 5,
@@ -139,16 +146,45 @@ class AuthService {
 
         await syncPublicLeaderboard(
           uid: user.uid,
-          name: name,
+          name: name.trim(),
           totalPoints: 0,
           dayStreak: 0,
         );
         await syncCurrentUserToBackend();
       }
-      return user;
+      return (user: user, error: null);
+    } on FirebaseAuthException catch (e) {
+      if (kDebugMode) debugPrint("Lỗi Đăng ký FirebaseAuth: ${e.code}");
+      switch (e.code) {
+        case 'email-already-in-use':
+          return (
+            user: null,
+            error: 'Email này đã được đăng ký. Vui lòng đăng nhập.',
+          );
+        case 'invalid-email':
+          return (user: null, error: 'Địa chỉ email không hợp lệ.');
+        case 'weak-password':
+          return (
+            user: null,
+            error: 'Mật khẩu quá yếu. Vui lòng chọn mật khẩu mạnh hơn.',
+          );
+        case 'network-request-failed':
+          return (
+            user: null,
+            error: 'Không có kết nối mạng. Vui lòng thử lại.',
+          );
+        default:
+          return (
+            user: null,
+            error: 'Đăng ký thất bại. Vui lòng thử lại sau.',
+          );
+      }
     } catch (e) {
       if (kDebugMode) debugPrint("Lỗi Đăng ký: $e");
-      return null;
+      return (
+        user: null,
+        error: 'Đăng ký thất bại. Vui lòng thử lại sau.',
+      );
     }
   }
 

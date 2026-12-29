@@ -1,61 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
-import 'package:hisuesl/widgets/common_button.dart';
-import 'package:hisuesl/widgets/custom_textfield.dart';
-import 'package:hisuesl/widgets/custom_snackbar.dart';
-import 'package:hisuesl/features/auth/services/otp_service.dart';
 import 'package:hisuesl/features/auth/screens/otp_screen.dart';
+import 'package:hisuesl/features/auth/services/auth_service.dart';
+import 'package:hisuesl/features/auth/services/otp_service.dart';
+import 'package:hisuesl/features/auth/widgets/registration_step_header.dart';
+import 'package:hisuesl/widgets/common_button.dart';
+import 'package:hisuesl/widgets/custom_snackbar.dart';
+import 'package:hisuesl/widgets/custom_textfield.dart';
 import 'login_screen.dart';
 
+/// Bước 1/3: Nhập địa chỉ Email để nhận mã xác thực OTP 6 chữ số.
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  final Future<OtpResult> Function(String email)? sendOtpFn;
+  final Future<OtpResult> Function(String email, String code)? verifyOtpFn;
+  final AuthService? authService;
+
+  const RegisterScreen({
+    super.key,
+    this.sendOtpFn,
+    this.verifyOtpFn,
+    this.authService,
+  });
+
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-  final _confirmPassCtrl = TextEditingController();
   bool _isLoading = false;
+
+  static final RegExp _emailRegex =
+      RegExp(r'^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$');
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
     _emailCtrl.dispose();
-    _passCtrl.dispose();
-    _confirmPassCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _handleRegister() async {
+  Future<void> _handleSendOtp() async {
     FocusScope.of(context).unfocus();
+    final email = _emailCtrl.text.trim().toLowerCase();
 
-    final name = _nameCtrl.text.trim();
-    final email = _emailCtrl.text.trim();
-    final pass = _passCtrl.text;
-
-    if (name.isEmpty) {
-      CustomSnackBar.error(context, "Vui lòng nhập tên của bạn!");
-      return;
-    }
-    if (email.isEmpty || !email.contains("@") || !email.contains(".")) {
-      CustomSnackBar.error(context, "Email không hợp lệ!");
-      return;
-    }
-    if (pass.length < 6) {
-      CustomSnackBar.error(context, "Mật khẩu phải từ 6 ký tự!");
-      return;
-    }
-    if (pass != _confirmPassCtrl.text) {
-      CustomSnackBar.error(context, "Mật khẩu không khớp!");
+    if (email.isEmpty || !_emailRegex.hasMatch(email)) {
+      CustomSnackBar.error(context, 'Vui lòng nhập địa chỉ email hợp lệ.');
       return;
     }
 
     setState(() => _isLoading = true);
-    final result = await OtpService.sendOtp(email);
+    final sender = widget.sendOtpFn ?? OtpService.sendOtp;
+    final result = await sender(email);
     if (!mounted) return;
     setState(() => _isLoading = false);
 
@@ -66,9 +62,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         MaterialPageRoute(
           builder: (_) => OtpScreen(
             email: email,
-            password: pass,
-            name: name,
             initialCooldown: result.resendCooldown,
+            sendOtpFn: widget.sendOtpFn,
+            verifyOtpFn: widget.verifyOtpFn,
+            authService: widget.authService,
           ),
         ),
       );
@@ -89,83 +86,63 @@ class _RegisterScreenState extends State<RegisterScreen> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0),
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Text(
-              "Tạo tài khoản mới",
-              style: GoogleFonts.dongle(
-                  fontSize: 48,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textMain,
-                  height: 1.0),
-              textAlign: TextAlign.center,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10.0),
-              child: Text(
-                "Bắt đầu hành trình học tập ngay thôi!",
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.dongle(
-                    fontSize: 24, color: AppColors.textLight, height: 1.0),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+          child: Column(
+            children: [
+              const RegistrationStepHeader(
+                currentStep: 1,
+                icon: Icons.mark_email_unread_rounded,
+                title: 'Tạo tài khoản mới',
+                subtitle: 'Nhập email để nhận mã xác thực 6 số',
               ),
-            ),
-            const SizedBox(height: 30),
-            CustomTextField(
-              label: "Tên hiển thị",
-              controller: _nameCtrl,
-              icon: Icons.person_rounded,
-            ),
-            const SizedBox(height: 20),
-            CustomTextField(
-              label: "Email",
-              controller: _emailCtrl,
-              icon: Icons.email_rounded,
-            ),
-            const SizedBox(height: 20),
-            CustomTextField(
-              label: "Mật khẩu",
-              controller: _passCtrl,
-              icon: Icons.lock_rounded,
-              obscureText: true,
-            ),
-            const SizedBox(height: 20),
-            CustomTextField(
-              label: "Nhập lại mật khẩu",
-              controller: _confirmPassCtrl,
-              icon: Icons.lock_outline_rounded,
-              obscureText: true,
-            ),
-            const SizedBox(height: 40),
-            _isLoading
-                ? const CircularProgressIndicator(color: AppColors.primary)
-                : CommonButton(text: "ĐĂNG KÝ NGAY", onPressed: _handleRegister),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text("Đã có tài khoản? ",
+              const SizedBox(height: 24),
+              CustomTextField(
+                label: 'Email',
+                controller: _emailCtrl,
+                icon: Icons.email_rounded,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+              ),
+              const SizedBox(height: 26),
+              _isLoading
+                  ? const CircularProgressIndicator(color: AppColors.primary)
+                  : CommonButton(
+                      text: 'TIẾP TỤC',
+                      onPressed: _handleSendOtp,
+                    ),
+              const SizedBox(height: 20),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Đã có tài khoản? ',
                     style: GoogleFonts.dongle(
-                        fontSize: 24, color: AppColors.textLight)),
-                GestureDetector(
-                  onTap: () => Navigator.pushReplacement(
+                      fontSize: 24,
+                      color: AppColors.textLight,
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => Navigator.pushReplacement(
                       context,
-                      MaterialPageRoute(
-                          builder: (_) => const LoginScreen())),
-                  child: Text("Đăng nhập",
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    ),
+                    child: Text(
+                      'Đăng nhập',
                       style: GoogleFonts.dongle(
-                          fontSize: 24,
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-          ],
+                        fontSize: 24,
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

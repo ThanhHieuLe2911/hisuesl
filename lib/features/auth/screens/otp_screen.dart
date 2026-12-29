@@ -1,26 +1,31 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hisuesl/core/constants/app_colors.dart';
+import 'package:hisuesl/features/auth/screens/complete_registration_screen.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
 import 'package:hisuesl/features/auth/services/otp_service.dart';
+import 'package:hisuesl/features/auth/widgets/registration_step_header.dart';
 import 'package:hisuesl/widgets/common_button.dart';
-import 'package:hisuesl/widgets/custom_textfield.dart';
 import 'package:hisuesl/widgets/custom_snackbar.dart';
-import 'onboarding_screen.dart';
+import 'package:hisuesl/widgets/custom_textfield.dart';
 
+/// Bước 2/3: Xác thực mã OTP 6 chữ số đã gửi về email trước khi thiết lập tên & mật khẩu.
 class OtpScreen extends StatefulWidget {
   final String email;
-  final String password;
-  final String name;
   final int initialCooldown;
+  final Future<OtpResult> Function(String email)? sendOtpFn;
+  final Future<OtpResult> Function(String email, String code)? verifyOtpFn;
+  final AuthService? authService;
 
   const OtpScreen({
     super.key,
     required this.email,
-    required this.password,
-    required this.name,
     this.initialCooldown = 60,
+    this.sendOtpFn,
+    this.verifyOtpFn,
+    this.authService,
   });
 
   @override
@@ -68,58 +73,48 @@ class _OtpScreenState extends State<OtpScreen> {
   Future<void> _handleResendOtp() async {
     if (_cooldownSeconds > 0 || _isResending) return;
     setState(() => _isResending = true);
-    final res = await OtpService.sendOtp(widget.email);
+    final sender = widget.sendOtpFn ?? OtpService.sendOtp;
+    final res = await sender(widget.email);
     if (!mounted) return;
     setState(() => _isResending = false);
 
     if (res.success) {
-      CustomSnackBar.success(context, 'Đã gửi lại mã OTP mới đến email của bạn!');
+      CustomSnackBar.success(context, 'Đã gửi lại mã OTP mới đến email của bạn.');
       _startCooldown(res.resendCooldown);
     } else {
       CustomSnackBar.error(context, res.message);
     }
   }
 
-  Future<void> _verifyAndRegister() async {
+  Future<void> _verifyOtpAndContinue() async {
     FocusScope.of(context).unfocus();
     final code = _otpCtrl.text.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      CustomSnackBar.error(context, "Vui lòng nhập đủ 6 chữ số OTP!");
+      CustomSnackBar.error(context, 'Vui lòng nhập đủ 6 chữ số OTP.');
       return;
     }
 
     setState(() => _isLoading = true);
-
-    final otpCheck = await OtpService.verifyOtp(widget.email, code);
+    final verifier = widget.verifyOtpFn ?? OtpService.verifyOtp;
+    final otpCheck = await verifier(widget.email, code);
     if (!mounted) return;
+    setState(() => _isLoading = false);
+
     if (!otpCheck.success) {
-      setState(() => _isLoading = false);
       CustomSnackBar.error(context, otpCheck.message);
       return;
     }
 
-    final user = await AuthService().register(
-      widget.email,
-      widget.password,
-      widget.name,
+    CustomSnackBar.success(context, 'Xác thực email thành công!');
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CompleteRegistrationScreen(
+          verifiedEmail: widget.email,
+          authService: widget.authService,
+        ),
+      ),
     );
-
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    if (user != null) {
-      CustomSnackBar.success(context, "Đăng ký tài khoản thành công!");
-      await Future<void>.delayed(const Duration(milliseconds: 800));
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
-        (route) => false,
-      );
-    } else {
-      CustomSnackBar.error(
-          context, "Đăng ký thất bại (Email đã tồn tại hoặc lỗi mạng)");
-    }
   }
 
   @override
@@ -134,60 +129,90 @@ class _OtpScreenState extends State<OtpScreen> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0),
-        child: Column(
-          children: [
-            const SizedBox(height: 20),
-            Text(
-              "Xác thực Email",
-              style: GoogleFonts.dongle(
-                  fontSize: 48,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textMain,
-                  height: 1.0),
-              textAlign: TextAlign.center,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10.0),
-              child: Text(
-                "Nhập mã 6 số đã được gửi đến:\n${widget.email}\n(Mã có hiệu lực trong 5 phút)",
-                textAlign: TextAlign.center,
-                style: GoogleFonts.dongle(
-                    fontSize: 24, color: AppColors.textLight, height: 1.1),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+          child: Column(
+            children: [
+              const RegistrationStepHeader(
+                currentStep: 2,
+                icon: Icons.verified_user_rounded,
+                title: 'Xác thực Email',
+                subtitle: 'Mã 6 số có hiệu lực trong 5 phút',
               ),
-            ),
-            const SizedBox(height: 36),
-            CustomTextField(
-              label: "Mã OTP (6 số)",
-              controller: _otpCtrl,
-              icon: Icons.security_rounded,
-            ),
-            const SizedBox(height: 32),
-            _isLoading
-                ? const CircularProgressIndicator(color: AppColors.primary)
-                : CommonButton(text: "XÁC NHẬN", onPressed: _verifyAndRegister),
-            const SizedBox(height: 20),
-            TextButton(
-              onPressed: (_cooldownSeconds > 0 || _isResending)
-                  ? null
-                  : _handleResendOtp,
-              child: Text(
-                _isResending
-                    ? "Đang gửi lại mã..."
-                    : (_cooldownSeconds > 0
-                        ? "Gửi lại mã sau ${_cooldownSeconds}s"
-                        : "Không nhận được mã? Gửi lại OTP"),
-                style: GoogleFonts.dongle(
-                  fontSize: 24,
-                  color: _cooldownSeconds > 0
-                      ? Colors.grey
-                      : AppColors.primary,
-                  fontWeight: FontWeight.bold,
+              const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.blue.shade200),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.mail_outline_rounded,
+                        size: 18, color: Colors.blue.shade700),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        widget.email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.dongle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue.shade800,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 20),
+              CustomTextField(
+                label: 'Mã OTP 6 số',
+                controller: _otpCtrl,
+                icon: Icons.security_rounded,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+              ),
+              const SizedBox(height: 22),
+              _isLoading
+                  ? const CircularProgressIndicator(color: AppColors.primary)
+                  : CommonButton(
+                      text: 'XÁC NHẬN OTP',
+                      onPressed: _verifyOtpAndContinue,
+                    ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: (_cooldownSeconds > 0 || _isResending)
+                    ? null
+                    : _handleResendOtp,
+                child: Text(
+                  _isResending
+                      ? 'Đang gửi lại mã...'
+                      : (_cooldownSeconds > 0
+                          ? 'Gửi lại mã sau ${_cooldownSeconds}s'
+                          : 'Không nhận được mã? Gửi lại OTP'),
+                  style: GoogleFonts.dongle(
+                    fontSize: 24,
+                    color: _cooldownSeconds > 0
+                        ? Colors.grey
+                        : AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
