@@ -71,14 +71,6 @@ $unitStats = $db->query("
     ORDER BY vocab_count DESC
     LIMIT 5
 ")->fetchAll(PDO::FETCH_ASSOC);
-
-// CEFR coverage matrix
-$levelCoverage = $db->query("SELECT t.id, t.title, l.code,
-    (SELECT COUNT(*) FROM vocabularies v WHERE v.unit_id=t.id AND v.cefr_level=l.code) AS vocab_count,
-    (SELECT COUNT(*) FROM questions q WHERE q.unit_id=t.id AND q.cefr_level=l.code) AS question_count
-    FROM topics t CROSS JOIN cefr_levels l ORDER BY t.id, l.sort_order")->fetchAll();
-$pendingV = (int) $db->query('SELECT COUNT(*) FROM vocabularies WHERE cefr_level IS NULL')->fetchColumn();
-$pendingQ = (int) $db->query('SELECT COUNT(*) FROM questions WHERE cefr_level IS NULL')->fetchColumn();
 ?>
 
 <!-- Stats Cards -->
@@ -183,42 +175,6 @@ $pendingQ = (int) $db->query('SELECT COUNT(*) FROM questions WHERE cefr_level IS
     </div>
 </div>
 <?php endif; ?>
-
-<!-- CEFR Coverage Matrix -->
-<div class="card" style="margin-bottom: 24px;">
-    <div class="card-header">
-        <h3><i class="ri-grid-line"></i> Ma trận học liệu CEFR A1–B2</h3>
-    </div>
-    <?php if ($pendingV > 0 || $pendingQ > 0): ?>
-    <p style="margin-bottom:14px;color:var(--text-muted);font-size:14px;">
-        Còn <?= $pendingV ?> từ vựng và <?= $pendingQ ?> câu hỏi chưa gán CEFR.
-    </p>
-    <?php else: ?>
-    <p style="margin-bottom:14px;color:var(--text-muted);font-size:14px;">
-        Toàn bộ <strong><?= number_format($vocabCount) ?></strong> từ vựng và <strong><?= number_format($questionCount) ?></strong> câu hỏi đã được phân loại đầy đủ theo chuẩn CEFR A1–B2 (Oxford / Cambridge).
-    </p>
-    <?php endif; ?>
-    <div class="table-container">
-        <table>
-            <thead><tr><th>Chủ đề</th><th>CEFR</th><th>Từ vựng</th><th>Câu hỏi</th><th>Tình trạng</th></tr></thead>
-            <tbody><?php foreach ($levelCoverage as $row): ?>
-                <tr>
-                    <td><?= htmlspecialchars($row['title']) ?></td>
-                    <td><span class="badge badge-info"><?= htmlspecialchars($row['code']) ?></span></td>
-                    <td><a href="vocabularies/index.php?unit_id=<?= (int)$row['id'] ?>&amp;level=<?= urlencode($row['code']) ?>"><?= (int)$row['vocab_count'] ?></a></td>
-                    <td><a href="questions/index.php?unit_id=<?= (int)$row['id'] ?>&amp;level=<?= urlencode($row['code']) ?>"><?= (int)$row['question_count'] ?></a></td>
-                    <td>
-                        <?php if ($row['vocab_count'] >= 15 && $row['question_count'] >= 10): ?>
-                            <span class="badge badge-success">Đủ bộ khởi đầu</span>
-                        <?php else: ?>
-                            <span class="badge badge-warning">Cần bổ sung</span>
-                        <?php endif; ?>
-                    </td>
-                </tr>
-            <?php endforeach; ?></tbody>
-        </table>
-    </div>
-</div>
 
 <!-- Analytics Grid -->
 <div class="dashboard-grid">
