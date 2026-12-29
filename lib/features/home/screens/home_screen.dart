@@ -13,6 +13,8 @@ import 'package:hisuesl/widgets/app_bottom_sheet.dart';
 import 'package:hisuesl/widgets/streak_dialogs.dart';
 import 'package:hisuesl/features/learn/screens/learn_screen.dart';
 import 'package:hisuesl/features/home/screens/profile_screen.dart';
+import 'package:hisuesl/features/home/services/achievement_service.dart';
+import 'package:hisuesl/features/home/services/daily_quest_service.dart';
 import 'package:hisuesl/features/learn/models/topic_model.dart';
 import 'package:hisuesl/features/learn/services/level_progression_service.dart';
 import 'package:hisuesl/features/srs/models/srs_item.dart';
@@ -37,7 +39,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   final QuizService _quizService = QuizService();
   final StreakService _streakService = StreakService();
+  final AchievementService _achievementService = AchievementService();
+  final DailyQuestService _dailyQuestService = DailyQuestService();
   bool _checkingStreak = false;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
+  StreamSubscription<DailyQuestProgressSnapshot>? _dailyQuestSub;
+  String _dailyQuestDateKey = DailyQuestService.dateKeyFor();
+  int _claimableAchievements = 0;
+  int _claimableDailyQuests = 0;
 
   @override
   void initState() {
@@ -46,10 +55,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _quizService.syncOfflineHearts();
     AuthService().syncCurrentUserToBackend();
     _checkExpiredStreak();
+    _listenClaimableRewards();
+  }
+
+  void _listenClaimableRewards() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    _userSub = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .snapshots()
+        .listen((doc) {
+      final data = doc.data();
+      if (data == null || !mounted) return;
+      final count = _achievementService.countClaimable(data);
+      if (count != _claimableAchievements) {
+        setState(() => _claimableAchievements = count);
+      }
+    }, onError: (_) {});
+
+    _bindDailyQuestStream(user.uid);
+  }
+
+  void _bindDailyQuestStream(String uid) {
+    _dailyQuestSub?.cancel();
+    _dailyQuestDateKey = DailyQuestService.dateKeyFor();
+    _dailyQuestSub = _dailyQuestService.watchToday(uid: uid).listen((snap) {
+      if (!mounted) return;
+      final count = DailyQuestService.countClaimable(snap);
+      if (count != _claimableDailyQuests) {
+        setState(() => _claimableDailyQuests = count);
+      }
+    }, onError: (_) {});
   }
 
   @override
   void dispose() {
+    _userSub?.cancel();
+    _dailyQuestSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -59,6 +102,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _quizService.syncOfflineHearts();
       _checkExpiredStreak();
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null && DailyQuestService.dateKeyFor() != _dailyQuestDateKey) {
+        _bindDailyQuestStream(user.uid);
+      }
     }
   }
 
@@ -125,18 +172,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               fontSize: 20, height: 1.0, fontWeight: FontWeight.bold),
           unselectedLabelStyle: GoogleFonts.dongle(fontSize: 20, height: 1.0),
           onTap: (index) => setState(() => _selectedIndex = index),
-          items: const [
-            BottomNavigationBarItem(
+          items: [
+            const BottomNavigationBarItem(
                 icon: Icon(Icons.home_rounded), label: "Hành trình"),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
                 icon: Icon(Icons.menu_book_rounded), label: "Từ vựng"),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
                 icon: Icon(Icons.emoji_events_rounded), label: "Xếp hạng"),
             BottomNavigationBarItem(
-                icon: Icon(Icons.person_rounded), label: "Hồ sơ"),
+                icon: _buildProfileNavIcon(), label: "Hồ sơ"),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildProfileNavIcon() {
+    final pendingCount = _claimableAchievements + _claimableDailyQuests;
+    if (pendingCount <= 0) {
+      return const Icon(Icons.person_rounded);
+    }
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Icon(Icons.person_rounded),
+        Positioned(
+          right: -6,
+          top: -4,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+            decoration: BoxDecoration(
+              color: Colors.redAccent,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+            child: Text(
+              pendingCount > 9 ? '9+' : '$pendingCount',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                height: 1.1,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

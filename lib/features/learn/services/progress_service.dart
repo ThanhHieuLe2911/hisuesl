@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/models/cefr_level.dart';
 import '../../../core/services/streak_service.dart';
 import '../../auth/services/auth_service.dart';
+import '../../home/services/daily_quest_service.dart';
 import '../models/unit_progress.dart';
 
 class ProgressService {
@@ -43,11 +44,18 @@ class ProgressService {
         ref.collection('unitProgress').doc(UnitProgress.documentId(topicId, code));
     final leaderboardRef = _db.collection('leaderboard').doc(uid);
     final current = now ?? DateTime.now();
+    final todayKey = DailyQuestService.dateKeyFor(current);
+    final dailyQuestRef = ref.collection('dailyQuests').doc(todayKey);
     bool streakIncremented = false;
 
     await _db.runTransaction((tx) async {
       final snap = await tx.get(ref);
+      final existingProgress = await tx.get(progressRef);
+      final existingQuest = await tx.get(dailyQuestRef);
       final data = snap.data() ?? const <String, dynamic>{};
+
+      final bool isFirstTimeVocab =
+          existingProgress.data()?['vocabularyCompleted'] != true;
 
       final int currentStreak = (data['dayStreak'] as num?)?.toInt() ?? 0;
       final DateTime? lastLearn =
@@ -69,6 +77,23 @@ class ProgressService {
         },
         SetOptions(merge: true),
       );
+
+      if (isFirstTimeVocab) {
+        final prevNewVocab =
+            (existingQuest.data()?['newVocabCompleted'] as num?)?.toInt() ?? 0;
+        if (existingQuest.exists) {
+          tx.update(dailyQuestRef, {
+            'newVocabCompleted': prevNewVocab + 1,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          tx.set(dailyQuestRef, {
+            'dateKey': todayKey,
+            'newVocabCompleted': 1,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
 
       // Completing a vocabulary deck also counts toward today's Duolingo-style streak.
       tx.update(ref, {

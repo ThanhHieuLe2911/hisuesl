@@ -1111,9 +1111,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
   }
 
   Widget _buildSpamBanBanner() {
-    final stage = _spamGuard?.banStage ?? 1;
     final countdown = ChatSpamGuardStatus.formatCountdown(_banRemainingSeconds);
-    final reason = _spamGuard?.lastSpamReason;
 
     return Container(
       width: double.infinity,
@@ -1138,7 +1136,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Tạm khóa trò chuyện AI (Mức $stage)',
+                        'Tạm khóa trò chuyện AI',
                         style: GoogleFonts.dongle(
                           fontSize: 23,
                           fontWeight: FontWeight.bold,
@@ -1167,9 +1165,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  reason != null && reason.isNotEmpty
-                      ? '$reason Bạn vẫn có thể học Flashcard, làm bài kiểm tra và ôn câu sai bình thường.'
-                      : 'Hệ thống phát hiện hành vi spam. Bạn vẫn có thể học Flashcard và ôn câu sai trong lúc chờ mở khóa.',
+                  'Bạn vẫn có thể học từ vựng và làm bài tập trong lúc chờ mở khóa.',
                   style: GoogleFonts.dongle(
                     fontSize: 20,
                     color: Colors.red.shade900,
@@ -1224,7 +1220,6 @@ class _HisubotScreenState extends State<HisubotScreen> {
   }
 
   Widget _buildProbationNoticeBanner() {
-    final stage = _spamGuard?.banStage ?? 1;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 6),
@@ -1240,7 +1235,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              'Đang trong thời gian thử thách sau gỡ khóa (Mức $stage) — nếu tái phạm spam sẽ tăng mức khóa.',
+              'Đang trong thời gian thử thách — tái phạm spam sẽ tăng mức khóa.',
               style: GoogleFonts.dongle(
                 fontSize: 19,
                 color: Colors.orange.shade900,
@@ -1260,7 +1255,7 @@ class _HisubotScreenState extends State<HisubotScreen> {
     final bool showCounter = currentLen >= (maxChars * 0.6).round();
     final bool overLimit = currentLen > maxChars;
     final String hint = isChatBanned
-        ? 'Đang tạm khóa trò chuyện AI (${ChatSpamGuardStatus.formatCountdown(_banRemainingSeconds)})...'
+        ? 'Tạm khóa AI • ${ChatSpamGuardStatus.formatCountdown(_banRemainingSeconds)}'
         : _activeMode.inputHint;
 
     return Container(

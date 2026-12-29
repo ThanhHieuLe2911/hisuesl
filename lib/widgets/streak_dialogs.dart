@@ -39,7 +39,7 @@ Future<void> showStreakBrokenDialog(
               ),
               const SizedBox(height: 10),
               Text(
-                'Chuỗi $previousStreak ngày đã kết thúc!',
+                'Chuỗi $previousStreak ngày đã kết thúc',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dongle(
                   fontSize: 32,
@@ -50,7 +50,7 @@ Future<void> showStreakBrokenDialog(
               ),
               const SizedBox(height: 8),
               Text(
-                'Bạn đã bỏ lỡ hôm qua nên chuỗi đã quay về 0. Hoàn thành 1 bài học hôm nay để bắt đầu lại từ ngày 1 nhé!',
+                'Bạn bỏ lỡ hôm qua nên chuỗi về 0. Học 1 bài hôm nay để bắt đầu lại nhé!',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.dongle(
                   fontSize: 22,
@@ -112,23 +112,23 @@ Future<void> showStreakStatusDialog(
       accent = AppColors.streak;
       badgeBg = Colors.green.shade50;
       badgeFg = Colors.green.shade800;
-      badgeText = 'Đã giữ chuỗi hôm nay ✓';
+      badgeText = 'Đã giữ chuỗi hôm nay';
       description =
-          'Tuyệt vời! Bạn đã hoàn thành mục tiêu học hôm nay. Quay lại sau 00:00 ngày mai để nối lên ${snapshot.effectiveStreak + 1} ngày nhé!';
+          'Bạn đã học hôm nay. Quay lại ngày mai để nối chuỗi lên ${snapshot.effectiveStreak + 1} ngày.';
     case StreakVisualState.pendingToday:
       accent = Colors.orange.shade700;
       badgeBg = Colors.orange.shade50;
       badgeFg = Colors.orange.shade900;
       badgeText = 'Hôm nay chưa học • Còn $countdown';
       description =
-          'Hãy hoàn thành 1 bài Từ vựng, Kiểm tra hoặc Ôn câu sai trước 00:00 đêm nay để nối chuỗi lên ${snapshot.effectiveStreak + 1} ngày!';
+          'Hoàn thành 1 bài học trước 00:00 để nối chuỗi lên ${snapshot.effectiveStreak + 1} ngày.';
     case StreakVisualState.inactive:
       accent = Colors.grey.shade600;
       badgeBg = Colors.grey.shade100;
       badgeFg = Colors.grey.shade700;
       badgeText = 'Chưa có chuỗi hôm nay';
       description =
-          'Hoàn thành 1 bài học bất kỳ hôm nay (Từ vựng, Kiểm tra hoặc Ôn câu sai) để bắt đầu chuỗi ngày 1!';
+          'Hoàn thành 1 bài học hôm nay để bắt đầu chuỗi ngày 1.';
   }
 
   return showDialog<void>(
@@ -201,7 +201,7 @@ Future<void> showStreakStatusDialog(
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'Mỗi ngày học tính từ 00:00 đến 23:59. Bỏ lỡ trọn 1 ngày chuỗi sẽ quay về 0.',
+                  'Bỏ lỡ trọn 1 ngày, chuỗi sẽ quay về 0.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.dongle(
                     fontSize: 20,

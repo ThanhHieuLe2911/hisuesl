@@ -407,8 +407,8 @@ final class ChatSpamGuardService {
 
                     $remainingWarnings = self::WARNINGS_BEFORE_BAN - $nextWarn;
                     $warnMsg = $remainingWarnings > 0
-                        ? "Cảnh báo spam (lần {$nextWarn}/" . self::WARNINGS_BEFORE_BAN . "): {$reason} Nếu tiếp tục tái diễn, tính năng trò chuyện AI sẽ bị tạm khóa 20 phút."
-                        : "Cảnh báo cuối cùng (lần {$nextWarn}/" . self::WARNINGS_BEFORE_BAN . "): {$reason} Tái phạm thêm 1 lần nữa sẽ bị tạm khóa trò chuyện AI 20 phút!";
+                        ? "Cảnh báo spam lần {$nextWarn}/" . self::WARNINGS_BEFORE_BAN . ": {$reason} Tái diễn sẽ bị tạm khóa AI 20 phút."
+                        : "Cảnh báo cuối lần {$nextWarn}/" . self::WARNINGS_BEFORE_BAN . ": {$reason} Tái phạm thêm 1 lần sẽ bị tạm khóa AI 20 phút.";
 
                     return [
                         'allowed' => false,
@@ -451,8 +451,8 @@ final class ChatSpamGuardService {
 
             $durText = self::formatDurationVi($banMinutes);
             $nextHint = $nextStage < 6
-                ? ' Nếu tiếp tục tái phạm trong ' . $durText . ' sau khi hết khóa, mức phạt sẽ tăng lên ' . self::formatDurationVi(self::BAN_STAGES_MINUTES[$nextStage + 1]) . '.'
-                : ' Nếu tiếp tục tái phạm trong 24 giờ sau khi hết khóa, tài khoản sẽ tiếp tục bị khóa 24 giờ và báo cho Quản trị viên.';
+                ? ' Tái phạm trong ' . $durText . ' sau khi mở khóa sẽ tăng lên ' . self::formatDurationVi(self::BAN_STAGES_MINUTES[$nextStage + 1]) . '.'
+                : ' Tái phạm tiếp sẽ tiếp tục khóa 24 giờ.';
 
             return [
                 'allowed' => false,
@@ -460,7 +460,7 @@ final class ChatSpamGuardService {
                 'spam_action' => 'banned',
                 'spam_code' => (string) $detection['code'],
                 'retry_after' => $banMinutes * 60,
-                'error' => "Bạn đã bị tạm khóa trò chuyện AI trong {$durText} do spam ({$reason}).{$nextHint}",
+                'error' => "Bạn bị tạm khóa trò chuyện AI {$durText} do spam.{$nextHint}",
                 'status' => $fresh ? self::formatStatusRow($fresh) : self::cleanStatus(),
             ];
         } catch (Throwable $e) {

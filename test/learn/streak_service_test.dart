@@ -193,14 +193,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Chuỗi 7 ngày đã kết thúc!'), findsOneWidget);
+      expect(find.text('Chuỗi 7 ngày đã kết thúc'), findsOneWidget);
       expect(find.text('BẮT ĐẦU LẠI NGAY'), findsOneWidget);
 
       await tester.ensureVisible(find.text('BẮT ĐẦU LẠI NGAY'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('BẮT ĐẦU LẠI NGAY'));
       await tester.pumpAndSettle();
-      expect(find.text('Chuỗi 7 ngày đã kết thúc!'), findsNothing);
+      expect(find.text('Chuỗi 7 ngày đã kết thúc'), findsNothing);
     });
 
     testWidgets('showStreakStatusDialog displays pendingToday countdown cleanly at 360px',

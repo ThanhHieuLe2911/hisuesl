@@ -75,6 +75,17 @@ rules_version = '2';
 //   - isUser: bool (required, immutable)
 //   - timestamp: timestamp (required, immutable)
 //
+// Subcollection: users/{uid}/dailyQuests
+// Document ID: {dateKey} (calendar date YYYY-MM-DD, matches ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
+// Visibility: Owner read/create/update only (non-deletable; append-only claimedQuests; non-decreasing counters).
+// Fields:
+//   - dateKey: string (required, immutable, must equal {dateKey} and match YYYY-MM-DD)
+//   - newVocabCompleted: int (optional, range 0..1000, non-decreasing once set)
+//   - newQuizPassed: int (optional, range 0..1000, non-decreasing once set)
+//   - srsReviewsCompleted: int (optional, range 0..1000, non-decreasing once set)
+//   - claimedQuests: list (optional, max 10 entries, allowed IDs only, append-only once set)
+//   - updatedAt: timestamp (optional)
+//
 // Collection: leaderboard
 // Document ID: {uid} (Firebase Auth UID)
 // Visibility: Authenticated read (no PII allowed); owner create/update/delete only.
@@ -150,6 +161,14 @@ service cloud.firestore {
     // If a field already exists on resource.data, prevent deletion via FieldValue.delete()
     function cannotDeleteExistingField(field) {
       return !(field in resource.data) || (field in request.resource.data);
+    }
+
+    // Ensure an integer counter cannot be deleted or decreased once set on update
+    function isNonDecreasingCounter(field) {
+      return !(field in resource.data) ||
+             (field in request.resource.data &&
+              request.resource.data[field] is int &&
+              request.resource.data[field] >= resource.data[field]);
     }
 
     // Validate a string value is within [minLen, maxLen] characters
@@ -366,6 +385,29 @@ service cloud.firestore {
              data.timestamp is timestamp;
     }
 
+    // Validate daily quest progress & claimed rewards (`users/{uid}/dailyQuests/{dateKey}`).
+    // Compatible with SetOptions(merge: true), FieldValue.increment(1), FieldValue.arrayUnion([...]),
+    // and FieldValue.serverTimestamp().
+    function isValidDailyQuest(data, dateKey) {
+      return hasOnlyAllowedFields([
+               'dateKey',
+               'newVocabCompleted',
+               'newQuizPassed',
+               'srsReviewsCompleted',
+               'claimedQuests',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['dateKey']) &&
+             data.dateKey is string &&
+             data.dateKey == dateKey &&
+             dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             (!('newVocabCompleted' in data) || (data.newVocabCompleted is int && data.newVocabCompleted >= 0 && data.newVocabCompleted <= 1000)) &&
+             (!('newQuizPassed' in data) || (data.newQuizPassed is int && data.newQuizPassed >= 0 && data.newQuizPassed <= 1000)) &&
+             (!('srsReviewsCompleted' in data) || (data.srsReviewsCompleted is int && data.srsReviewsCompleted >= 0 && data.srsReviewsCompleted <= 1000)) &&
+             (!('claimedQuests' in data) || (data.claimedQuests is list && data.claimedQuests.size() <= 10 && data.claimedQuests.hasOnly(['daily_checkin', 'daily_new_vocab', 'daily_new_quiz', 'daily_srs_review']))) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     // Validate public leaderboard entry (`leaderboard/{uid}`).
     // Strictly forbids PII (e.g., email) via hasOnlyAllowedFields.
     function isValidLeaderboardEntry(data, uid) {
@@ -486,6 +528,27 @@ service cloud.firestore {
 
           allow delete: if isOwner(uid);
         }
+      }
+
+      // Daily Quests Progress & Claimed Rewards (owner-only, non-deletable, append-only claims)
+      match /dailyQuests/{dateKey} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+                         userDocExists(uid) &&
+                         isValidDailyQuest(request.resource.data, dateKey);
+
+        allow update: if isOwner(uid) &&
+                         isValidDailyQuest(request.resource.data, dateKey) &&
+                         areImmutableFieldsUnchanged(['dateKey']) &&
+                         (!('claimedQuests' in resource.data) ||
+                          (('claimedQuests' in request.resource.data) &&
+                           request.resource.data.claimedQuests.hasAll(resource.data.claimedQuests))) &&
+                         isNonDecreasingCounter('newVocabCompleted') &&
+                         isNonDecreasingCounter('newQuizPassed') &&
+                         isNonDecreasingCounter('srsReviewsCompleted');
+
+        allow delete: if false;
       }
     }
 

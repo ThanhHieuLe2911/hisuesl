@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hisuesl/core/services/notification_service.dart';
 import 'package:hisuesl/core/services/streak_service.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
+import 'package:hisuesl/features/home/services/daily_quest_service.dart';
 import 'package:hisuesl/features/learn/services/api_service.dart';
 import '../models/srs_item.dart';
 
@@ -156,9 +157,12 @@ class SrsService {
     int finalDayStreak = 0;
     bool streakIncremented = false;
     final now = DateTime.now();
+    final todayKey = DailyQuestService.dateKeyFor(now);
+    final dailyQuestRef = userRef.collection('dailyQuests').doc(todayKey);
 
     await _firestore.runTransaction((tx) async {
       final snap = await tx.get(userRef);
+      final existingQuest = totalCount > 0 ? await tx.get(dailyQuestRef) : null;
       if (!snap.exists) return;
       final data = snap.data() ?? <String, dynamic>{};
 
@@ -199,6 +203,22 @@ class SrsService {
         streakIncremented = nextStreakRes.incremented;
         updates['dayStreak'] = finalDayStreak;
         updates['lastLearnDate'] = now;
+
+        final prevReviews =
+            (existingQuest?.data()?['srsReviewsCompleted'] as num?)?.toInt() ??
+                0;
+        if (existingQuest?.exists == true) {
+          tx.update(dailyQuestRef, {
+            'srsReviewsCompleted': prevReviews + 1,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          tx.set(dailyQuestRef, {
+            'dateKey': todayKey,
+            'srsReviewsCompleted': 1,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
       }
 
       if (updates.isNotEmpty) {

@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/models/cefr_level.dart';
 import '../../../core/services/streak_service.dart';
 import '../../auth/services/auth_service.dart';
+import '../../home/services/daily_quest_service.dart';
 import '../models/unit_progress.dart';
 import 'api_service.dart';
 
@@ -350,6 +351,8 @@ class QuizService {
     final leaderboardRef = _firestore.collection('leaderboard').doc(user.uid);
 
     final now = DateTime.now();
+    final todayKey = DailyQuestService.dateKeyFor(now);
+    final dailyQuestRef = docRef.collection('dailyQuests').doc(todayKey);
     final accuracy = finalCorrect / finalTotal;
     final passed = accuracy >= 0.7;
 
@@ -357,8 +360,12 @@ class QuizService {
       final snapshot = await transaction.get(docRef);
       final progress = await transaction.get(progressRef);
       final attempt = await transaction.get(attemptRef);
+      final existingQuest = await transaction.get(dailyQuestRef);
       if (attempt.exists) return;
       if (!snapshot.exists) throw StateError('Không tìm thấy hồ sơ học tập.');
+
+      final bool isFirstTimeQuizPass =
+          passed && progress.data()?['quizPassed'] != true;
 
       final previousBest =
           (progress.data()?['bestAccuracy'] as num?)?.toDouble() ?? 0;
@@ -374,6 +381,22 @@ class QuizService {
             'lastQuizAt': FieldValue.serverTimestamp(),
           },
           SetOptions(merge: true));
+      if (isFirstTimeQuizPass) {
+        final prevNewQuiz =
+            (existingQuest.data()?['newQuizPassed'] as num?)?.toInt() ?? 0;
+        if (existingQuest.exists) {
+          transaction.update(dailyQuestRef, {
+            'newQuizPassed': prevNewQuiz + 1,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          transaction.set(dailyQuestRef, {
+            'dateKey': todayKey,
+            'newQuizPassed': 1,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
       transaction.set(attemptRef, {
         'topicId': unitId,
         'cefrLevel': code,

@@ -11,23 +11,45 @@ import 'package:hisuesl/core/services/streak_service.dart';
 import 'package:hisuesl/features/auth/services/auth_service.dart';
 import 'package:hisuesl/features/auth/screens/login_screen.dart';
 import 'package:hisuesl/features/home/services/achievement_service.dart';
+import 'package:hisuesl/features/home/services/daily_quest_service.dart';
 import 'package:hisuesl/widgets/app_bottom_sheet.dart';
 import 'package:hisuesl/widgets/user_avatar.dart';
 import 'edit_profile_screen.dart';
 import 'package:hisuesl/core/services/notification_service.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final FirebaseFirestore? firestore;
+  final FirebaseAuth? auth;
+  final AchievementService? achievementService;
+  final DailyQuestService? dailyQuestService;
+
+  const ProfileScreen({
+    super.key,
+    this.firestore,
+    this.auth,
+    this.achievementService,
+    this.dailyQuestService,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final AchievementService _achievementService = AchievementService();
+  late final FirebaseFirestore _firestore =
+      widget.firestore ?? FirebaseFirestore.instance;
+  late final FirebaseAuth _auth = widget.auth ?? FirebaseAuth.instance;
+  late final AchievementService _achievementService =
+      widget.achievementService ??
+          AchievementService(firestore: _firestore, auth: _auth);
+  late final DailyQuestService _dailyQuestService =
+      widget.dailyQuestService ??
+          DailyQuestService(firestore: _firestore, auth: _auth);
+
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _userStream;
-  String? _lastAchievementSignature;
-  bool _checkingAchievements = false;
+  Stream<DailyQuestProgressSnapshot>? _dailyQuestStream;
+  String _dailyQuestDateKey = DailyQuestService.dateKeyFor();
+  final Set<String> _claimingIds = {};
 
   // --- BIẾN CÀI ĐẶT ---
   bool _isSoundEnabled = true;
@@ -37,14 +59,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _auth.currentUser;
     if (user != null) {
-      _userStream = FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .snapshots();
+      _userStream = _firestore.collection('users').doc(user.uid).snapshots();
+      _dailyQuestStream = _dailyQuestService.watchToday(uid: user.uid);
     }
     _loadSettings();
+  }
+
+  void _ensureTodayQuestStream(String uid) {
+    final todayKey = DailyQuestService.dateKeyFor();
+    if (todayKey != _dailyQuestDateKey) {
+      _dailyQuestDateKey = todayKey;
+      _dailyQuestStream = _dailyQuestService.watchToday(uid: uid);
+    }
   }
 
   Future<void> _loadSettings() async {
@@ -436,20 +464,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return [1, 1, 1.0];
   }
 
-  List<dynamic> _calculateAchievementProgress(String id, int streak, int totalPoints, int learnedCount) {
-    switch (id) {
-      case 'streak_3': return [streak, 3, (streak / 3).clamp(0.0, 1.0)];
-      case 'streak_7': return [streak, 7, (streak / 7).clamp(0.0, 1.0)];
-      case 'points_1000': return [totalPoints, 1000, (totalPoints / 1000).clamp(0.0, 1.0)];
-      case 'learned_5': return [learnedCount, 5, (learnedCount / 5).clamp(0.0, 1.0)];
-      case 'rank_pro': return [totalPoints, 2000, (totalPoints / 2000).clamp(0.0, 1.0)];
-      case 'streak_30': return [streak, 30, (streak / 30).clamp(0.0, 1.0)];
-      default: return [0, 1, 0.0];
+  Future<void> _handleClaimDailyQuest(DailyQuest quest) async {
+    if (_claimingIds.contains(quest.id)) return;
+    setState(() => _claimingIds.add(quest.id));
+    try {
+      final result = await _dailyQuestService.claimDailyQuest(quest.id);
+      if (!mounted) return;
+      if (result.claimed && result.rewardPoints > 0) {
+        _showRewardClaimedDialog(result.title, result.rewardPoints);
+      } else if (result.alreadyClaimed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Bạn đã nhận thưởng nhiệm vụ này rồi.',
+              style: GoogleFonts.dongle(fontSize: 23, color: Colors.white),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Không thể nhận thưởng lúc này. Vui lòng thử lại.',
+              style: GoogleFonts.dongle(fontSize: 23, color: Colors.white),
+            ),
+            backgroundColor: Colors.red.shade600,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _claimingIds.remove(quest.id));
     }
   }
 
-  void _showAchievementDialog(List<String> newBadges) {
-    showDialog(
+  Future<void> _handleClaimAchievement(Achievement ach) async {
+    if (_claimingIds.contains(ach.id)) return;
+    setState(() => _claimingIds.add(ach.id));
+    try {
+      final result = await _achievementService.claimAchievement(ach.id);
+      if (!mounted) return;
+      if (result.claimed && result.rewardPoints > 0) {
+        _showRewardClaimedDialog(result.title, result.rewardPoints);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Không thể nhận thưởng lúc này. Vui lòng thử lại.',
+              style: GoogleFonts.dongle(fontSize: 23, color: Colors.white),
+            ),
+            backgroundColor: Colors.red.shade600,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _claimingIds.remove(ach.id));
+    }
+  }
+
+  void _showRewardClaimedDialog(String title, int rewardPoints) {
+    showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: Colors.transparent,
@@ -458,33 +535,302 @@ class _ProfileScreenState extends State<ProfileScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(24),
-            boxShadow: [BoxShadow(color: Colors.amber.withOpacity(0.3), blurRadius: 20, spreadRadius: 5)],
+            border: Border.all(color: Colors.amber.shade300, width: 2.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.amber.withValues(alpha: 0.25),
+                blurRadius: 20,
+                spreadRadius: 2,
+              ),
+            ],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.emoji_events_rounded, size: 80, color: Colors.amber),
-              const SizedBox(height: 16),
-              Text("THÀNH TỰU MỚI!", style: GoogleFonts.dongle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.orange, height: 1.0)),
-              Text("Bạn vừa nhận được ${newBadges.length * 500} điểm", style: GoogleFonts.dongle(fontSize: 26, color: Colors.grey, height: 1.0)),
-              const SizedBox(height: 16),
-              ...newBadges.map((name) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+              const Icon(Icons.emoji_events_rounded,
+                  size: 72, color: Colors.amber),
+              const SizedBox(height: 10),
+              Text(
+                'Nhận thưởng thành công!',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.dongle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                  height: 1.0,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.dongle(
+                  fontSize: 25,
+                  color: Colors.grey.shade700,
+                  height: 1.05,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade100,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Text(
+                  '+$rewardPoints điểm',
+                  style: GoogleFonts.dongle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.amber.shade900,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    shape: const StadiumBorder(),
+                    elevation: 0,
+                  ),
+                  child: Text(
+                    'TUYỆT VỜI',
+                    style: GoogleFonts.dongle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRewardCard({
+    required String id,
+    required String title,
+    required String description,
+    required IconData icon,
+    required Color color,
+    required int currentValue,
+    required int targetValue,
+    required int rewardPoints,
+    required bool isCompleted,
+    required bool isClaimed,
+    VoidCallback? onClaim,
+  }) {
+    final bool isClaimable = isCompleted && !isClaimed;
+    final bool isBusy = _claimingIds.contains(id);
+    final int shownCurrent =
+        (isCompleted || isClaimed) ? targetValue : currentValue.clamp(0, targetValue);
+    final double percent = targetValue > 0
+        ? (shownCurrent / targetValue).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: (isClaimable && !isBusy) ? onClaim : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: isClaimable ? color.withValues(alpha: 0.06) : Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isClaimable
+                  ? color
+                  : (isClaimed
+                      ? Colors.green.shade300
+                      : Colors.grey.shade200),
+              width: isClaimable ? 2.0 : 1.5,
+            ),
+            boxShadow: isClaimable
+                ? [
+                    BoxShadow(
+                      color: color.withValues(alpha: 0.16),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    )
+                  ]
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.02),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    )
+                  ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: (isCompleted || isClaimed)
+                      ? color.withValues(alpha: 0.14)
+                      : Colors.grey.shade100,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  (isCompleted || isClaimed) ? icon : Icons.lock_outline_rounded,
+                  color: (isCompleted || isClaimed)
+                      ? color
+                      : Colors.grey.shade400,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.check_circle, color: Colors.green, size: 20),
-                    const SizedBox(width: 8),
-                    Text(name, style: GoogleFonts.dongle(fontSize: 28, color: Colors.black87, fontWeight: FontWeight.bold, height: 1.0)),
+                    Text(
+                      title,
+                      style: GoogleFonts.dongle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                        height: 1.0,
+                      ),
+                    ),
+                    Text(
+                      description,
+                      style: GoogleFonts.dongle(
+                        fontSize: 19,
+                        color: Colors.grey.shade600,
+                        height: 1.05,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    LinearPercentIndicator(
+                      padding: EdgeInsets.zero,
+                      lineHeight: 9.0,
+                      percent: percent,
+                      backgroundColor: Colors.grey.shade200,
+                      progressColor: isClaimed
+                          ? Colors.green.shade400
+                          : (isClaimable ? color : Colors.grey.shade400),
+                      barRadius: const Radius.circular(5),
+                      animation: false,
+                      trailing: Padding(
+                        padding: const EdgeInsets.only(left: 8.0),
+                        child: Text(
+                          '$shownCurrent/$targetValue',
+                          style: GoogleFonts.dongle(
+                            fontSize: 18,
+                            color: Colors.grey.shade600,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-              )),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(ctx),
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, shape: const StadiumBorder()),
-                child: Text("NHẬN QUÀ", style: GoogleFonts.dongle(fontSize: 28, color: Colors.white)),
-              )
+              ),
+              const SizedBox(width: 8),
+              if (isClaimed)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.green.shade200),
+                  ),
+                  child: Text(
+                    'Đã nhận',
+                    style: GoogleFonts.dongle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.green.shade700,
+                      height: 1.0,
+                    ),
+                  ),
+                )
+              else if (isClaimable)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: color.withValues(alpha: 0.3),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      )
+                    ],
+                  ),
+                  child: isBusy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Nhận',
+                              style: GoogleFonts.dongle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                                height: 0.9,
+                              ),
+                            ),
+                            Text(
+                              '+$rewardPoints',
+                              style: GoogleFonts.dongle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.amber.shade100,
+                                height: 0.95,
+                              ),
+                            ),
+                          ],
+                        ),
+                )
+              else
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.stars_rounded,
+                          color: Colors.amber.shade600, size: 18),
+                      Text(
+                        '+$rewardPoints',
+                        style: GoogleFonts.dongle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey.shade700,
+                          height: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
@@ -494,8 +840,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _auth.currentUser;
     if (user == null) return const Center(child: Text("Vui lòng đăng nhập"));
+    _ensureTodayQuestStream(user.uid);
 
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _userStream,
@@ -516,26 +863,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ).effectiveStreak;
         final List<dynamic> learnedList = (data['learnedUnits'] as List?) ?? [];
         final int learnedCount = learnedList.length;
-        final List<dynamic> claimedAchievements = (data['achievements'] as List?) ?? [];
-
-        final sig = '$streak|$totalPoints|$learnedCount|${claimedAchievements.length}';
-        if (!_checkingAchievements &&
-            sig != _lastAchievementSignature &&
-            _achievementService.hasPendingAchievements(data)) {
-          _lastAchievementSignature = sig;
-          _checkingAchievements = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) async {
-            try {
-              final newUnlocked =
-                  await _achievementService.checkAndClaimAchievements(data);
-              if (newUnlocked.isNotEmpty && mounted) {
-                _showAchievementDialog(newUnlocked);
-              }
-            } finally {
-              _checkingAchievements = false;
-            }
-          });
-        }
+        final Set<String> claimedAchievements =
+            ((data['achievements'] as List?) ?? const [])
+                .map((e) => e.toString())
+                .toSet();
 
         final String? avatarUrl = data['avatarUrl'] as String?;
         final String? avatarBase64 = data['avatarBase64'] as String?;
@@ -572,53 +903,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         borderWidth: 4,
                       ),
                       const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(name, style: GoogleFonts.dongle(fontSize: 42, fontWeight: FontWeight.bold, height: 1.0, color: Colors.white)),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfileScreen(currentName: name, currentAvatarUrl: avatarUrl, currentAvatarBase64: avatarBase64))),
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
-                              child: const Icon(Icons.edit, color: Colors.white, size: 18),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.dongle(
+                                  fontSize: 42,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.0,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
-                          )
-                        ],
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfileScreen(currentName: name, currentAvatarUrl: avatarUrl, currentAvatarBase64: avatarBase64))),
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), shape: BoxShape.circle),
+                                child: const Icon(Icons.edit, color: Colors.white, size: 18),
+                              ),
+                            )
+                          ],
+                        ),
                       ),
-                      Text(email, style: GoogleFonts.dongle(fontSize: 24, color: Colors.white.withOpacity(0.9), height: 1.0)),
+                      Text(email, style: GoogleFonts.dongle(fontSize: 24, color: Colors.white.withValues(alpha: 0.9), height: 1.0)),
 
                       const SizedBox(height: 8),
                       // LEVEL BADGE (bấm để xem chi tiết khung CEFR & quy đổi chứng chỉ quốc tế)
-                      GestureDetector(
-                        onTap: () => _showLevelInfoSheet(level),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                "Trình độ: ${CefrLevel.labelOf(level)}",
-                                style: GoogleFonts.dongle(
-                                  fontSize: 22,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  height: 1.0,
-                                ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: GestureDetector(
+                          onTap: () => _showLevelInfoSheet(level),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.4),
                               ),
-                              const SizedBox(width: 6),
-                              const Icon(Icons.info_outline_rounded,
-                                  color: Colors.white, size: 17),
-                            ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    "Trình độ: ${CefrLevel.labelOf(level)}",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.dongle(
+                                      fontSize: 22,
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      height: 1.0,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(Icons.info_outline_rounded,
+                                    color: Colors.white, size: 17),
+                              ],
+                            ),
                           ),
                         ),
                       )
@@ -641,7 +994,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(24),
                               border: Border.all(color: Colors.amber.shade200, width: 2),
-                              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 20, offset: const Offset(0, 10))]
+                              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 20, offset: const Offset(0, 10))]
                           ),
                           child: Column(
                             children: [
@@ -696,84 +1049,149 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                         const SizedBox(height: 30),
 
-                        // ACHIEVEMENTS
-                        Text("Mục Tiêu & Thành Tựu", style: GoogleFonts.dongle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.black87, height: 1.0)),
-                        const SizedBox(height: 12),
+                        // DAILY QUESTS (NHIỆM VỤ HẰNG NGÀY)
+                        StreamBuilder<DailyQuestProgressSnapshot>(
+                          stream: _dailyQuestStream,
+                          builder: (context, questSnap) {
+                            final daily = questSnap.data ??
+                                DailyQuestProgressSnapshot(
+                                    dateKey: _dailyQuestDateKey);
+                            final doneCount = DailyQuestService.allDailyQuests
+                                .where((q) =>
+                                    DailyQuestService.isCompleted(q, daily))
+                                .length;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Nhiệm vụ hằng ngày',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.dongle(
+                                          fontSize: 32,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.black87,
+                                          height: 1.0,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.blue.shade50,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        '$doneCount/${DailyQuestService.allDailyQuests.length} hoàn thành',
+                                        style: GoogleFonts.dongle(
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.primary,
+                                          height: 1.0,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                ListView.separated(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  itemCount:
+                                      DailyQuestService.allDailyQuests.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: 10),
+                                  itemBuilder: (context, index) {
+                                    final quest =
+                                        DailyQuestService.allDailyQuests[index];
+                                    final currentVal =
+                                        DailyQuestService.progressOf(
+                                            quest.id, daily);
+                                    final isCompleted =
+                                        DailyQuestService.isCompleted(
+                                            quest, daily);
+                                    final isClaimed =
+                                        DailyQuestService.isClaimed(
+                                            quest, daily);
+
+                                    return _buildRewardCard(
+                                      id: quest.id,
+                                      title: quest.title,
+                                      description: quest.description,
+                                      icon: quest.icon,
+                                      color: quest.color,
+                                      currentValue: currentVal,
+                                      targetValue: quest.targetCount,
+                                      rewardPoints: quest.rewardPoints,
+                                      isCompleted: isCompleted,
+                                      isClaimed: isClaimed,
+                                      onClaim: () =>
+                                          _handleClaimDailyQuest(quest),
+                                    );
+                                  },
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+
+                        const SizedBox(height: 28),
+
+                        // ACHIEVEMENTS (THÀNH TỰU DÀI HẠN)
+                        Text(
+                          'Thành tựu',
+                          style: GoogleFonts.dongle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                            height: 1.0,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
 
                         ListView.separated(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: _achievementService.allAchievements.length,
-                          separatorBuilder: (ctx, index) => const SizedBox(height: 12),
+                          separatorBuilder: (ctx, index) =>
+                              const SizedBox(height: 10),
                           itemBuilder: (context, index) {
-                            final item = _achievementService.allAchievements[index];
+                            final item =
+                                _achievementService.allAchievements[index];
+                            final currentVal = _achievementService
+                                .currentValueFor(
+                              item.id,
+                              streak: streak,
+                              totalPoints: totalPoints,
+                              learnedCount: learnedCount,
+                            );
+                            final isClaimed =
+                                claimedAchievements.contains(item.id);
+                            final isCompleted = isClaimed ||
+                                _achievementService.isMet(
+                                  item,
+                                  streak: streak,
+                                  totalPoints: totalPoints,
+                                  learnedCount: learnedCount,
+                                );
 
-                            List<dynamic> progData = _calculateAchievementProgress(item.id, streak, totalPoints, learnedCount);
-                            double progPercent = progData[2];
-
-                            // [FIX LOGIC] Mở khóa nếu đã nhận HOẶC tiến độ đạt 100%
-                            final bool isUnlocked = claimedAchievements.contains(item.id) || progPercent >= 1.0;
-
-                            int currentVal = progData[0];
-                            int targetVal = progData[1];
-
-                            if (isUnlocked) {
-                              progPercent = 1.0;
-                              currentVal = targetVal;
-                            }
-
-                            return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                border: isUnlocked ? Border.all(color: item.color.withOpacity(0.5), width: 1.5) : Border.all(color: Colors.grey.shade200, width: 1.5),
-                                boxShadow: isUnlocked ? [BoxShadow(color: item.color.withOpacity(0.1), blurRadius: 8, offset: const Offset(0, 3))] : [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 4, offset: const Offset(0, 2))],
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 48, height: 48,
-                                    decoration: BoxDecoration(color: isUnlocked ? item.color.withOpacity(0.1) : Colors.grey.shade100, shape: BoxShape.circle),
-                                    child: Icon(isUnlocked ? item.icon : Icons.lock, color: isUnlocked ? item.color : Colors.grey.shade400, size: 24),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(item.title, style: GoogleFonts.dongle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87, height: 1.0)),
-                                        Text(item.description, style: GoogleFonts.dongle(fontSize: 19, color: Colors.grey.shade600, height: 1.0)),
-                                        const SizedBox(height: 4),
-                                        LinearPercentIndicator(
-                                          padding: EdgeInsets.zero,
-                                          lineHeight: 10.0,
-                                          percent: progPercent,
-                                          backgroundColor: Colors.grey.shade200,
-                                          progressColor: isUnlocked ? item.color : Colors.grey.shade400,
-                                          barRadius: const Radius.circular(5),
-                                          animation: true,
-                                          trailing: Padding(
-                                            padding: const EdgeInsets.only(left: 8.0),
-                                            child: Text("$currentVal/$targetVal", style: GoogleFonts.dongle(fontSize: 18, color: Colors.grey.shade600, height: 1.0)),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(color: isUnlocked ? Colors.amber.shade100 : Colors.grey.shade100, borderRadius: BorderRadius.circular(10)),
-                                    child: Column(
-                                      children: [
-                                        const Icon(Icons.stars_rounded, color: Colors.amber, size: 20),
-                                        Text("+${item.rewardPoints}", style: GoogleFonts.dongle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.amber.shade800, height: 1.0)),
-                                      ],
-                                    ),
-                                  )
-                                ],
-                              ),
+                            return _buildRewardCard(
+                              id: item.id,
+                              title: item.title,
+                              description: item.description,
+                              icon: item.icon,
+                              color: item.color,
+                              currentValue: currentVal,
+                              targetValue: item.targetValue,
+                              rewardPoints: item.rewardPoints,
+                              isCompleted: isCompleted,
+                              isClaimed: isClaimed,
+                              onClaim: () => _handleClaimAchievement(item),
                             );
                           },
                         ),
@@ -792,7 +1210,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             borderRadius: BorderRadius.circular(20),
                             // Thêm viền màu xám đậm và dày hơn một chút
                             border: Border.all(color: Colors.grey.shade300, width: 2.0),
-                            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+                            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 4))],
                           ),
                           child: Column(
                             children: [
@@ -874,7 +1292,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(color: Colors.red.shade100, width: 1.5),
-                                boxShadow: [BoxShadow(color: Colors.red.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 4))]
+                                boxShadow: [BoxShadow(color: Colors.red.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, 4))]
                             ),
                             child: Row(
                               children: [
@@ -884,8 +1302,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   child: const Icon(Icons.logout, color: Colors.red),
                                 ),
                                 const SizedBox(width: 16),
-                                Text("Đăng xuất tài khoản", style: GoogleFonts.dongle(fontSize: 28, height: 1.0, fontWeight: FontWeight.bold, color: Colors.red.shade400)),
-                                const Spacer(),
+                                Expanded(
+                                  child: Text(
+                                    "Đăng xuất tài khoản",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.dongle(fontSize: 28, height: 1.0, fontWeight: FontWeight.bold, color: Colors.red.shade400),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 Icon(Icons.arrow_forward_ios, size: 18, color: Colors.red.shade200),
                               ],
                             ),
@@ -909,20 +1334,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildStatCard(String title, String value, Color bgColor, Color textColor) {
     return Expanded(
       child: Container(
-        height: 100,
+        constraints: const BoxConstraints(minHeight: 100),
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
         decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: textColor.withOpacity(0.2), width: 1.5),
-            boxShadow: [BoxShadow(color: textColor.withOpacity(0.1), blurRadius: 8, offset: const Offset(0, 4))]
+            border: Border.all(color: textColor.withValues(alpha: 0.2), width: 1.5),
+            boxShadow: [BoxShadow(color: textColor.withValues(alpha: 0.1), blurRadius: 8, offset: const Offset(0, 4))]
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(value, style: GoogleFonts.dongle(fontSize: 28, fontWeight: FontWeight.bold, color: textColor, height: 1.0)),
-            Text(title, style: GoogleFonts.dongle(fontSize: 22, color: textColor.withOpacity(0.8), height: 1.0)),
+            Text(title, style: GoogleFonts.dongle(fontSize: 22, color: textColor.withValues(alpha: 0.8), height: 1.0)),
           ],
         ),
       ),

@@ -358,15 +358,17 @@ void main() {
     });
   });
 
-  group('AchievementService transactional claims', () {
-    test('claims newly eligible achievements once without duplicating reward',
+  group('AchievementService transactional tap-to-claim', () {
+    test('claims eligible achievements once with exact rewards and effective streak',
         () async {
       final db = FakeFirebaseFirestore();
       final auth = MockFirebaseAuth(mockUser: MockUser(uid: 'u4'), signedIn: true);
+      final now = DateTime(2026, 12, 29, 10, 0);
       final initialData = {
         'uid': 'u4',
         'name': 'Achiever',
         'dayStreak': 3,
+        'lastLearnDate': now,
         'points': 1000,
         'totalPoints': 1000,
         'learnedUnits': [1, 2, 3, 4, 5],
@@ -374,30 +376,79 @@ void main() {
       };
       await db.collection('users').doc('u4').set(initialData);
 
-      final service = AchievementService(firestore: db, auth: auth);
-      expect(service.hasPendingAchievements(initialData), isTrue);
+      final service = AchievementService(
+        firestore: db,
+        auth: auth,
+        syncBackend: false,
+      );
+      expect(service.hasPendingAchievements(initialData, now: now), isTrue);
+      expect(service.countClaimable(initialData, now: now), 3);
 
-      final firstClaim = await service.checkAndClaimAchievements(initialData);
-      expect(firstClaim, containsAll(['Khởi Động', 'Triệu Phú', 'Học Giả']));
-      expect(firstClaim.length, 3);
+      // Claim Khởi Động (+300), Triệu Phú (+300), Học Giả (+400) -> +1000 total
+      final r1 = await service.claimAchievement('streak_3', now: now);
+      expect(r1.claimed, isTrue);
+      expect(r1.rewardPoints, 300);
+      expect(r1.title, 'Khởi Động');
 
-      final afterFirst = (await db.collection('users').doc('u4').get()).data()!;
-      expect(afterFirst['totalPoints'], 1000 + 3 * 500);
-      expect((afterFirst['achievements'] as List).length, 3);
+      // Duplicate tap must be rejected cleanly without double-awarding
+      final dup = await service.claimAchievement('streak_3', now: now);
+      expect(dup.claimed, isFalse);
+      expect(dup.alreadyClaimed, isTrue);
+      expect(dup.rewardPoints, 0);
 
-      // Calling again with stale initialData must NOT double-award thanks to transaction!
-      final duplicateAttempt =
-          await service.checkAndClaimAchievements(initialData);
-      // Note: totalPoints is now 2500 -> unlocks rank_pro (+500) ONLY, never re-awards the first 3!
-      expect(duplicateAttempt, ['Tinh Anh']);
+      final r2 = await service.claimAchievement('points_1000', now: now);
+      expect(r2.claimed, isTrue);
+      expect(r2.rewardPoints, 300);
 
-      final afterSecond = (await db.collection('users').doc('u4').get()).data()!;
-      expect(afterSecond['totalPoints'], 3000);
-      expect((afterSecond['achievements'] as List).length, 4);
+      final r3 = await service.claimAchievement('learned_5', now: now);
+      expect(r3.claimed, isTrue);
+      expect(r3.rewardPoints, 400);
 
-      // Third call with fresh data awards nothing
-      final thirdAttempt = await service.checkAndClaimAchievements(afterSecond);
-      expect(thirdAttempt, isEmpty);
+      // Total points is now 2000 -> unlocks Tinh Anh (+500)!
+      final afterThree = (await db.collection('users').doc('u4').get()).data()!;
+      expect(afterThree['totalPoints'], 2000);
+      expect(service.countClaimable(afterThree, now: now), 1);
+
+      final r4 = await service.claimAchievement('rank_pro', now: now);
+      expect(r4.claimed, isTrue);
+      expect(r4.rewardPoints, 500);
+
+      final afterFour = (await db.collection('users').doc('u4').get()).data()!;
+      expect(afterFour['totalPoints'], 2500);
+      expect((afterFour['achievements'] as List).length, 4);
+      expect(service.countClaimable(afterFour, now: now), 0);
+
+      // Unmet achievement (streak_7) cannot be claimed
+      final unmet = await service.claimAchievement('streak_7', now: now);
+      expect(unmet.claimed, isFalse);
+      expect(unmet.alreadyClaimed, isFalse);
+    });
+
+    test('expired streak cannot unlock streak achievements', () async {
+      final db = FakeFirebaseFirestore();
+      final auth = MockFirebaseAuth(mockUser: MockUser(uid: 'u5'), signedIn: true);
+      final oldDate = DateTime(2026, 12, 10, 12, 0);
+      final now = DateTime(2026, 12, 29, 10, 0);
+      final staleData = {
+        'uid': 'u5',
+        'name': 'Expired',
+        'dayStreak': 7,
+        'lastLearnDate': oldDate,
+        'points': 0,
+        'totalPoints': 0,
+        'learnedUnits': <int>[],
+        'achievements': <String>[],
+      };
+      await db.collection('users').doc('u5').set(staleData);
+
+      final service = AchievementService(
+        firestore: db,
+        auth: auth,
+        syncBackend: false,
+      );
+      expect(service.countClaimable(staleData, now: now), 0);
+      final res = await service.claimAchievement('streak_3', now: now);
+      expect(res.claimed, isFalse);
     });
   });
 }
