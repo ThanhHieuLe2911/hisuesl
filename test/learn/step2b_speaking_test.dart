@@ -745,5 +745,88 @@ void main() {
         isTrue,
       );
     });
+
+    testWidgets(
+        'SpeakingPracticeCard counts Android multi-callback burst (notListening + duplicate final + done) as ONLY 1 attempt',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      int evaluatedCalls = 0;
+      final burstRecognizer = _AndroidBurstSpeechRecognizer();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SpeakingPracticeCard(
+                challenge: const SpeakingChallenge(
+                  id: 'sw_burst',
+                  targetText: 'appointment',
+                  meaning: 'cuộc hẹn',
+                  pronunciation: '/əˈpɔɪntmənt/',
+                ),
+                recognizer: burstRecognizer,
+                maxAttempts: 2,
+                attemptsUsed: 0,
+                onEvaluated: (_) => evaluatedCalls++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // One single tap on Mic triggers partial -> notListening -> final -> duplicate final -> done
+      await tester.tap(find.byIcon(Icons.mic_rounded));
+      await tester.pumpAndSettle();
+
+      expect(evaluatedCalls, 1);
+    });
   });
+}
+
+class _AndroidBurstSpeechRecognizer implements SpeechRecognizerAdapter {
+  void Function(String status)? _onStatus;
+  bool _listening = false;
+
+  @override
+  bool get isListening => _listening;
+
+  @override
+  Future<bool> initialize({
+    void Function(String status)? onStatus,
+    void Function(String errorMessage)? onError,
+  }) async {
+    _onStatus = onStatus;
+    return true;
+  }
+
+  @override
+  Future<void> startListening({
+    required void Function(String recognizedWords, bool isFinal) onResult,
+    String localeId = 'en_US',
+    Duration listenFor = const Duration(seconds: 12),
+    Duration pauseFor = const Duration(seconds: 3),
+  }) async {
+    _listening = true;
+    // Simulates real Android speech_to_text callback storm on 1 single utterance
+    onResult('wrong', false);
+    _listening = false;
+    _onStatus?.call('notListening');
+    onResult('wrong word', true);
+    onResult('wrong word', true); // duplicate final
+    _onStatus?.call('done');
+  }
+
+  @override
+  Future<void> stopListening() async {
+    _listening = false;
+  }
+
+  @override
+  Future<void> cancel() async {
+    _listening = false;
+  }
 }

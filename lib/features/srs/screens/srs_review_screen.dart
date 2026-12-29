@@ -1162,7 +1162,7 @@ class _SrsReviewScreenState extends State<SrsReviewScreen> {
                           child: Text(
                             currentItem.isSpeaking
                                 ? (_speakingEvaluated && !_speakingPassedLocally
-                                    ? 'CHƯA ĐẠT • TIẾP TỤC'
+                                    ? 'TIẾP TỤC'
                                     : 'BẤM MICRO ĐỂ ÔN PHÁT ÂM')
                                 : 'KIỂM TRA',
                             maxLines: 1,

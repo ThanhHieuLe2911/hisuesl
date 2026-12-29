@@ -51,6 +51,9 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
 
   bool _isListening = false;
   bool _isInitializing = false;
+  int _listenSessionId = 0;
+  bool _sessionEvaluated = false;
+  bool _sessionStarted = false;
   String _liveTranscript = '';
   String? _errorMessage;
   PronunciationEvaluation? _evaluation;
@@ -60,6 +63,9 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.challenge.id != widget.challenge.id ||
         oldWidget.challenge.targetText != widget.challenge.targetText) {
+      _listenSessionId++;
+      _sessionEvaluated = true;
+      _sessionStarted = false;
       _recognizer.cancel();
       setState(() {
         _isListening = false;
@@ -73,6 +79,8 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
 
   @override
   void dispose() {
+    _listenSessionId++;
+    _sessionEvaluated = true;
     _recognizer.cancel();
     _ownedTts?.stop();
     super.dispose();
@@ -80,7 +88,10 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
 
   Future<void> _playSample({bool slow = false}) async {
     if (_isListening) {
-      await _recognizer.stopListening();
+      _listenSessionId++;
+      _sessionEvaluated = true;
+      _sessionStarted = false;
+      await _recognizer.cancel();
       if (mounted) setState(() => _isListening = false);
     }
 
@@ -102,14 +113,19 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
     if (_isInitializing || widget.isLocked) return;
 
     if (_isListening) {
+      final int activeSession = _listenSessionId;
       await _recognizer.stopListening();
-      if (!mounted) return;
+      if (!mounted || activeSession != _listenSessionId) return;
       setState(() => _isListening = false);
-      if (_liveTranscript.trim().isNotEmpty) {
-        _finalizeEvaluation(_liveTranscript);
+      if (!_sessionEvaluated && _liveTranscript.trim().isNotEmpty) {
+        _finalizeEvaluation(_liveTranscript, sessionId: activeSession);
       }
       return;
     }
+
+    final int sessionId = ++_listenSessionId;
+    _sessionEvaluated = false;
+    _sessionStarted = false;
 
     setState(() {
       _isInitializing = true;
@@ -121,18 +137,15 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
     try {
       available = await _recognizer.initialize(
         onStatus: (status) {
-          if (!mounted) return;
-          if (status == 'done' || status == 'notListening') {
-            final wasListening = _isListening;
+          if (!mounted || sessionId != _listenSessionId) return;
+          if (status == 'notListening') {
             setState(() => _isListening = false);
-            if (wasListening &&
-                _liveTranscript.trim().isNotEmpty &&
-                _evaluation?.spokenText != _liveTranscript.trim()) {
-              _finalizeEvaluation(_liveTranscript);
-            } else if (wasListening &&
-                _liveTranscript.trim().isEmpty &&
-                _evaluation == null &&
-                _errorMessage == null) {
+          } else if (status == 'done') {
+            setState(() => _isListening = false);
+            if (_sessionEvaluated || !_sessionStarted) return;
+            if (_liveTranscript.trim().isNotEmpty) {
+              _finalizeEvaluation(_liveTranscript, sessionId: sessionId);
+            } else if (_evaluation == null && _errorMessage == null) {
               setState(() {
                 _errorMessage =
                     'Chưa nghe rõ giọng bạn. Hãy đưa micro gần hơn và thử đọc lại nhé!';
@@ -141,7 +154,9 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
           }
         },
         onError: (msg) {
-          if (!mounted) return;
+          if (!mounted || sessionId != _listenSessionId || _sessionEvaluated) {
+            return;
+          }
           setState(() {
             _isListening = false;
             _errorMessage = msg;
@@ -154,7 +169,7 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
       }
     }
 
-    if (!mounted) return;
+    if (!mounted || sessionId != _listenSessionId) return;
 
     if (!available) {
       setState(() {
@@ -165,6 +180,7 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
       return;
     }
 
+    _sessionStarted = true;
     setState(() {
       _isListening = true;
       _errorMessage = null;
@@ -175,7 +191,7 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
       await _recognizer.startListening(
         localeId: 'en_US',
         onResult: (words, isFinal) {
-          if (!mounted) return;
+          if (!mounted || sessionId != _listenSessionId) return;
           setState(() {
             _liveTranscript = words;
             if (isFinal) {
@@ -183,12 +199,12 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
             }
           });
           if (isFinal && words.trim().isNotEmpty) {
-            _finalizeEvaluation(words);
+            _finalizeEvaluation(words, sessionId: sessionId);
           }
         },
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || sessionId != _listenSessionId) return;
       setState(() {
         _isListening = false;
         _errorMessage =
@@ -197,12 +213,22 @@ class _SpeakingPracticeCardState extends State<SpeakingPracticeCard> {
     }
   }
 
-  void _finalizeEvaluation(String spoken) {
+  void _finalizeEvaluation(String spoken, {required int sessionId}) {
+    if (sessionId != _listenSessionId ||
+        _sessionEvaluated ||
+        widget.isLocked) {
+      return;
+    }
+    final trimmed = spoken.trim();
+    if (trimmed.isEmpty) return;
+
+    _sessionEvaluated = true;
     final result = PronunciationEvaluator.evaluate(
       targetText: widget.challenge.targetText,
-      spokenText: spoken,
+      spokenText: trimmed,
     );
     setState(() {
+      _isListening = false;
       _evaluation = result;
       _errorMessage = null;
     });

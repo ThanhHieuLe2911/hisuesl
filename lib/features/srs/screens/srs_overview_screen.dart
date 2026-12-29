@@ -483,7 +483,7 @@ class _SrsOverviewScreenState extends State<SrsOverviewScreen> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  canStart ? btnLabel : 'CHƯA CÓ CÂU PHÙ HỢP',
+                  canStart ? btnLabel : 'KHÔNG CÓ CÂU PHÙ HỢP',
                   style: GoogleFonts.dongle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
