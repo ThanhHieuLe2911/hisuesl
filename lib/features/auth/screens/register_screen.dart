@@ -56,7 +56,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _isLoading = false);
 
     if (result.success) {
-      CustomSnackBar.success(context, result.message);
+      CustomSnackBar.success(
+        context,
+        'Đã gửi mã OTP! Kiểm tra Gmail hoặc mục thư rác.',
+      );
       Navigator.push(
         context,
         MaterialPageRoute(

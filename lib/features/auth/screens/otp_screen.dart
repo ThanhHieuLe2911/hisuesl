@@ -79,7 +79,10 @@ class _OtpScreenState extends State<OtpScreen> {
     setState(() => _isResending = false);
 
     if (res.success) {
-      CustomSnackBar.success(context, 'Đã gửi lại mã OTP mới đến email của bạn.');
+      CustomSnackBar.success(
+        context,
+        'Đã gửi lại mã OTP! Kiểm tra Gmail hoặc mục thư rác.',
+      );
       _startCooldown(res.resendCooldown);
     } else {
       CustomSnackBar.error(context, res.message);
@@ -172,7 +175,30 @@ class _OtpScreenState extends State<OtpScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: Colors.grey.shade600,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      'Kiểm tra Gmail hoặc mục thư rác nếu chưa thấy mã',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.dongle(
+                        fontSize: 20,
+                        color: Colors.grey.shade600,
+                        height: 1.05,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
               CustomTextField(
                 label: 'Mã OTP 6 số',
                 controller: _otpCtrl,
